@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AURUM // XAUUSD Quant Terminal — Live Chart & Signal Bot",
+  title: "AURUM QUANT V4 — Asisten Trading XAUUSD & MT5",
   description:
-    "Terminal analisa teknikal dan bot sinyal XAUUSD real-time dengan deteksi area Support & Resistance otomatis, rencana Entry/SL/TP1-TP3, dan audit backtest walk-forward.",
+    "Asisten trading pribadi XAUUSD dengan mesin QUANT V4, rencana 1-entry 1-TP, pengawal SL+ otomatis, jurnal WIB harian, dan Self-Learning 2-lapis.",
 };
 
 export const viewport: Viewport = {

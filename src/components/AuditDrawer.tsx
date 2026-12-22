@@ -68,10 +68,10 @@ export default function AuditDrawer({
         <div className="flex items-center justify-between border-b border-[#1E242E] px-5 py-3.5">
           <div>
             <h2 className="text-sm font-semibold text-[#E6EAF0]">
-              Audit Akurasi & Backtest Walk-Forward — AURUM QUANT V3
+              Audit Akurasi & Backtest Walk-Forward — AURUM QUANT V4
             </h2>
             <p className="mt-0.5 text-[11px] text-[#8F9AA9]">
-              Zero-lookahead · Eksekusi next-bar open · Termasuk biaya spread & slippage riil
+              Zero-lookahead · HTF + DXY + S/R Snap + Sweep/FVG + Single-TP & SL+
             </p>
           </div>
           <button

@@ -133,12 +133,37 @@ export async function fetchSpotCandles(
   };
 }
 
+let cachedUsdIdr: { rate: number; fetchedAt: number } | null = null;
+
+export async function fetchLiveUsdIdrRate(): Promise<number> {
+  const now = Date.now();
+  if (cachedUsdIdr && now - cachedUsdIdr.fetchedAt < 5 * 60 * 1000) {
+    return cachedUsdIdr.rate;
+  }
+  try {
+    const res = await fetchJsonWithTimeout<{ rates?: { IDR?: number } }>(
+      "https://open.er-api.com/v6/latest/USD",
+      3500
+    );
+    const rate = res.rates?.IDR;
+    if (typeof rate === "number" && Number.isFinite(rate) && rate > 10000 && rate < 30000) {
+      const rounded = Math.round(rate);
+      cachedUsdIdr = { rate: rounded, fetchedAt: now };
+      return rounded;
+    }
+  } catch {
+    // Graceful fallback to last cached rate or default 16500
+  }
+  return cachedUsdIdr?.rate ?? 16500;
+}
+
 /**
  * Fetches live institutional Bid/Ask from Swissquote Bank Live5, live composite Spot
- * from OKX XAU-USD Index, independent Gold-API cross-audit price, and macro DXY / US10Y.
+ * from OKX XAU-USD Index, independent Gold-API cross-audit price, macro DXY / US10Y,
+ * and live USD/IDR exchange rate for MT5 Cent/Standard sizing.
  */
 export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
-  const [sqRes, okxRes, goldApiRes, dxyRes, tnxRes] = await Promise.allSettled([
+  const [sqRes, okxRes, goldApiRes, dxyRes, tnxRes, usdIdrRes] = await Promise.allSettled([
     fetchJsonWithTimeout<
       {
         ts: number;
@@ -180,6 +205,7 @@ export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
         result?: {
           meta?: {
             regularMarketPrice?: number;
+            chartPreviousClose?: number;
           };
         }[];
       };
@@ -187,6 +213,7 @@ export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
       "https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?interval=1d&range=5d",
       4500
     ),
+    fetchLiveUsdIdrRate(),
   ]);
 
   let swissBid: number | null = null;
@@ -277,12 +304,21 @@ export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
   }
 
   let us10yYield: number | null = null;
+  let us10yChangePct: number | null = null;
   if (tnxRes.status === "fulfilled") {
-    const p = tnxRes.value.chart?.result?.[0]?.meta?.regularMarketPrice;
+    const meta = tnxRes.value.chart?.result?.[0]?.meta;
+    const p = meta?.regularMarketPrice;
     if (typeof p === "number" && Number.isFinite(p)) {
       us10yYield = Math.round(p * 1000) / 1000;
+      if (meta?.chartPreviousClose && meta.chartPreviousClose > 0) {
+        us10yChangePct =
+          Math.round(((p - meta.chartPreviousClose) / meta.chartPreviousClose) * 10000) / 100;
+      }
     }
   }
+
+  const usdIdrRate =
+    usdIdrRes.status === "fulfilled" ? usdIdrRes.value : (cachedUsdIdr?.rate ?? 16500);
 
   return {
     symbol: "XAU/USD",
@@ -309,6 +345,8 @@ export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
       dxyChangePct,
       dxyGoldImpact,
       us10yYield,
+      us10yChangePct,
+      usdIdrRate,
     },
     feedAudit: {
       okxSpot: okxSpot !== null ? Math.round(okxSpot * 100) / 100 : null,
@@ -320,3 +358,4 @@ export async function fetchLiveSpotQuote(): Promise<LiveQuote> {
     },
   };
 }
+

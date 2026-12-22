@@ -19,6 +19,9 @@ export interface ChartOverlayData {
   visibility: OverlayVisibility;
   focusedZoneId: string | null;
   lastBarTime: number | null;
+  /** When true (Guided Trading), render only 1 ENTRY, 1 SL, and 1 single TP line (plus optional SL+) */
+  singleTpOnly?: boolean;
+  recommendedSlPlus?: number | null;
 }
 
 interface PlanBoxGeometry {
@@ -146,6 +149,10 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
       if (plan && geom) {
         const { boxLeft, boxRight, yEntry, ySl, yTp1, yTp2, yTp3 } = geom;
         const boxWidth = Math.max(40, boxRight - boxLeft);
+        const ySlPlus =
+          data.recommendedSlPlus != null
+            ? series.priceToCoordinate(data.recommendedSlPlus)
+            : null;
 
         // Risk region (Entry -> SL)
         ctx.fillStyle =
@@ -154,21 +161,31 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
             : "rgba(239, 68, 68, 0.065)";
         ctx.fillRect(boxLeft, Math.min(yEntry, ySl), boxWidth, Math.abs(ySl - yEntry));
 
-        // Reward region (Entry -> TP2)
+        // Reward region (Entry -> Single TP / TP2)
         ctx.fillStyle =
           plan.status === "ACTIVE_SIGNAL"
-            ? "rgba(16, 185, 129, 0.10)"
+            ? "rgba(16, 185, 129, 0.11)"
             : "rgba(16, 185, 129, 0.055)";
         ctx.fillRect(boxLeft, Math.min(yEntry, yTp2), boxWidth, Math.abs(yTp2 - yEntry));
 
-        if (yTp3 !== null) {
+        if (!data.singleTpOnly && yTp3 !== null) {
           ctx.fillStyle = "rgba(16, 185, 129, 0.04)";
           ctx.fillRect(boxLeft, Math.min(yTp2, yTp3), boxWidth, Math.abs(yTp3 - yTp2));
         }
 
         // Left vertical anchor hairline
-        const fullTop = Math.min(yEntry, ySl, yTp2, yTp3 ?? yTp2);
-        const fullBot = Math.max(yEntry, ySl, yTp2, yTp3 ?? yTp2);
+        const fullTop = Math.min(
+          yEntry,
+          ySl,
+          yTp2,
+          !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
+        );
+        const fullBot = Math.max(
+          yEntry,
+          ySl,
+          yTp2,
+          !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
+        );
         ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -179,7 +196,7 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
         const strokeLine = (y: number | null, color: string, dashed: boolean) => {
           if (y === null || y < -10 || y > H + 10) return;
           ctx.strokeStyle = color;
-          ctx.lineWidth = dashed ? 1 : 1.25;
+          ctx.lineWidth = dashed ? 1 : 1.35;
           ctx.setLineDash(dashed ? [4, 3] : []);
           ctx.beginPath();
           ctx.moveTo(boxLeft, Math.round(y) + 0.5);
@@ -190,9 +207,16 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
 
         strokeLine(yEntry, "rgba(212, 168, 83, 0.88)", false);
         strokeLine(ySl, "rgba(239, 68, 68, 0.88)", false);
-        strokeLine(yTp1, "rgba(16, 185, 129, 0.6)", true);
-        strokeLine(yTp2, "rgba(16, 185, 129, 0.88)", false);
-        strokeLine(yTp3, "rgba(16, 185, 129, 0.45)", true);
+        if (data.singleTpOnly) {
+          strokeLine(yTp2, "rgba(16, 185, 129, 0.92)", false);
+          if (ySlPlus !== null) {
+            strokeLine(ySlPlus, "rgba(250, 204, 21, 0.92)", true);
+          }
+        } else {
+          strokeLine(yTp1, "rgba(16, 185, 129, 0.6)", true);
+          strokeLine(yTp2, "rgba(16, 185, 129, 0.88)", false);
+          strokeLine(yTp3, "rgba(16, 185, 129, 0.45)", true);
+        }
       }
 
       ctx.restore();
@@ -273,38 +297,75 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
       if (plan && geom) {
         const { boxRight, yEntry, ySl, yTp1, yTp2, yTp3 } = geom;
         const prefix = plan.status === "ACTIVE_SIGNAL" ? "" : "PLAN ";
-        const items: { y: number | null; text: string; fg: string; border: string }[] = [
-          {
-            y: yEntry,
-            text: `${prefix}ENTRY ${plan.entry.toFixed(2)}`,
-            fg: "#F5D08A",
-            border: "rgba(212, 168, 83, 0.65)",
-          },
-          {
-            y: ySl,
-            text: `SL ${plan.stopLoss.toFixed(2)}`,
-            fg: "#FCA5A5",
-            border: "rgba(239, 68, 68, 0.65)",
-          },
-          {
-            y: yTp1,
-            text: `TP1 ${plan.tp1.toFixed(2)} (${plan.rrTp1}R)`,
-            fg: "#6EE7B7",
-            border: "rgba(16, 185, 129, 0.45)",
-          },
-          {
-            y: yTp2,
-            text: `TP2 ${plan.tp2.toFixed(2)} (${plan.rrTp2}R)`,
-            fg: "#34D399",
-            border: "rgba(16, 185, 129, 0.7)",
-          },
-          {
-            y: yTp3,
-            text: `TP3 ${plan.tp3.toFixed(2)} (${plan.rrTp3}R)`,
-            fg: "#A7F3D0",
-            border: "rgba(16, 185, 129, 0.4)",
-          },
-        ];
+        const ySlPlus =
+          data.recommendedSlPlus != null
+            ? series.priceToCoordinate(data.recommendedSlPlus)
+            : null;
+
+        const items: { y: number | null; text: string; fg: string; border: string }[] =
+          data.singleTpOnly
+            ? [
+                {
+                  y: yEntry,
+                  text: `ENTRY ${plan.entry.toFixed(2)}`,
+                  fg: "#F5D08A",
+                  border: "rgba(212, 168, 83, 0.7)",
+                },
+                {
+                  y: ySl,
+                  text: `SL ${plan.stopLoss.toFixed(2)}`,
+                  fg: "#FCA5A5",
+                  border: "rgba(239, 68, 68, 0.7)",
+                },
+                ...(ySlPlus !== null && data.recommendedSlPlus != null
+                  ? [
+                      {
+                        y: ySlPlus,
+                        text: `SL+ ${data.recommendedSlPlus.toFixed(2)}`,
+                        fg: "#FDE047",
+                        border: "rgba(250, 204, 21, 0.75)",
+                      },
+                    ]
+                  : []),
+                {
+                  y: yTp2,
+                  text: `TP ${plan.tp2.toFixed(2)} (${plan.rrTp2}R)`,
+                  fg: "#34D399",
+                  border: "rgba(16, 185, 129, 0.75)",
+                },
+              ]
+            : [
+                {
+                  y: yEntry,
+                  text: `${prefix}ENTRY ${plan.entry.toFixed(2)}`,
+                  fg: "#F5D08A",
+                  border: "rgba(212, 168, 83, 0.65)",
+                },
+                {
+                  y: ySl,
+                  text: `SL ${plan.stopLoss.toFixed(2)}`,
+                  fg: "#FCA5A5",
+                  border: "rgba(239, 68, 68, 0.65)",
+                },
+                {
+                  y: yTp1,
+                  text: `TP1 ${plan.tp1.toFixed(2)} (${plan.rrTp1}R)`,
+                  fg: "#6EE7B7",
+                  border: "rgba(16, 185, 129, 0.45)",
+                },
+                {
+                  y: yTp2,
+                  text: `TP2 ${plan.tp2.toFixed(2)} (${plan.rrTp2}R)`,
+                  fg: "#34D399",
+                  border: "rgba(16, 185, 129, 0.7)",
+                },
+                {
+                  y: yTp3,
+                  text: `TP3 ${plan.tp3.toFixed(2)} (${plan.rrTp3}R)`,
+                  fg: "#A7F3D0",
+                  border: "rgba(16, 185, 129, 0.4)",
+                },
+              ];
 
         const placedRightYs: number[] = [];
         for (const it of items) {

@@ -241,3 +241,241 @@ export function detectMarketStructure(
 
   return events.slice(-16);
 }
+
+/**
+ * Strictly causal higher-timeframe bias aligned to each bar `i`.
+ * Only updates EMA21 / EMA50 when a complete `mult`-bar HTF bucket finishes (zero lookahead).
+ */
+export function computeCausalHtfBias(
+  bars: Candle[],
+  mult: number
+): (1 | -1 | 0)[] {
+  const n = bars.length;
+  const out: (1 | -1 | 0)[] = new Array(n).fill(0);
+  if (n < 60 || mult <= 1) return out;
+
+  const htfCloses: number[] = [];
+  let e21: number | null = null;
+  let e50: number | null = null;
+  const k21 = 2 / 22;
+  const k50 = 2 / 51;
+  let curBias: 1 | -1 | 0 = 0;
+
+  for (let i = 0; i < n; i++) {
+    out[i] = curBias;
+    if ((i + 1) % mult === 0) {
+      const c = bars[i].close;
+      htfCloses.push(c);
+      if (htfCloses.length === 21) {
+        let s = 0;
+        for (let j = htfCloses.length - 21; j < htfCloses.length; j++) s += htfCloses[j];
+        e21 = s / 21;
+      } else if (htfCloses.length > 21 && e21 !== null) {
+        e21 = c * k21 + e21 * (1 - k21);
+      }
+
+      if (htfCloses.length === 50) {
+        let s = 0;
+        for (let j = htfCloses.length - 50; j < htfCloses.length; j++) s += htfCloses[j];
+        e50 = s / 50;
+      } else if (htfCloses.length > 50 && e50 !== null) {
+        e50 = c * k50 + e50 * (1 - k50);
+      }
+
+      if (e21 !== null && e50 !== null) {
+        if (c > e50 && e21 > e50) curBias = 1;
+        else if (c < e50 && e21 < e50) curBias = -1;
+        else curBias = 0;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Strictly causal Liquidity Sweep / Wick Rejection detector at bar `i`.
+ * Detects stop-hunt sweep beyond prior 10-bar extreme followed by close back inside range.
+ */
+export function detectLiquiditySweep(
+  bars: Candle[],
+  i: number,
+  dir: 1 | -1
+): boolean {
+  if (i < 12) return false;
+  let prevLo = Infinity;
+  let prevHi = -Infinity;
+  for (let k = i - 11; k < i - 1; k++) {
+    if (bars[k].low < prevLo) prevLo = bars[k].low;
+    if (bars[k].high > prevHi) prevHi = bars[k].high;
+  }
+
+  for (const bar of [bars[i], bars[i - 1]]) {
+    const rng = Math.max(1e-6, bar.high - bar.low);
+    if (dir === 1) {
+      const lowerWick = Math.min(bar.open, bar.close) - bar.low;
+      if (bar.low < prevLo && bar.close > prevLo && lowerWick / rng >= 0.32) {
+        return true;
+      }
+    } else {
+      const upperWick = bar.high - Math.max(bar.open, bar.close);
+      if (bar.high > prevHi && bar.close < prevHi && upperWick / rng >= 0.32) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Strictly causal 3-candle Fair Value Gap (FVG) retest detector within prior 12 bars.
+ */
+export function detectFvgRetest(
+  bars: Candle[],
+  i: number,
+  atrVal: number,
+  dir: 1 | -1
+): boolean {
+  if (i < 5 || atrVal <= 0) return false;
+  const b = bars[i];
+  const pb = bars[i - 1];
+  const minGap = atrVal * 0.18;
+  const start = Math.max(2, i - 12);
+
+  for (let k = start; k < i - 1; k++) {
+    if (dir === 1) {
+      const gapLo = bars[k - 2].high;
+      const gapHi = bars[k].low;
+      if (gapHi - gapLo >= minGap) {
+        if (
+          (b.low <= gapHi && b.close > gapLo) ||
+          (pb.low <= gapHi && b.close > gapHi)
+        ) {
+          return true;
+        }
+      }
+    } else {
+      const gapHi = bars[k - 2].low;
+      const gapLo = bars[k].high;
+      if (gapHi - gapLo >= minGap) {
+        if (
+          (b.high >= gapLo && b.close < gapHi) ||
+          (pb.high >= gapLo && b.close < gapLo)
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Strictly causal opposing Regular RSI Divergence exhaustion detector.
+ * Blocks BUY when price makes a higher high while RSI prints a lower high (>= 5 pts lower at RSI >= 60).
+ * Blocks SELL when price makes a lower low while RSI prints a higher low (>= 5 pts higher at RSI <= 40).
+ */
+export function detectOpposingRsiDivergence(
+  bars: Candle[],
+  rsi: (number | null)[],
+  i: number,
+  dir: 1 | -1
+): boolean {
+  const curRsi = rsi[i];
+  if (curRsi === null || i < 25) return false;
+  const b = bars[i];
+
+  if (dir === 1) {
+    if (curRsi < 60) return false;
+    let bestK = i - 24;
+    for (let k = i - 23; k < i - 4; k++) {
+      if (bars[k].high > bars[bestK].high) bestK = k;
+    }
+    const prevRsi = rsi[bestK];
+    if (prevRsi !== null && b.high > bars[bestK].high && curRsi < prevRsi - 5.0) {
+      return true;
+    }
+  } else {
+    if (curRsi > 40) return false;
+    let bestK = i - 24;
+    for (let k = i - 23; k < i - 4; k++) {
+      if (bars[k].low < bars[bestK].low) bestK = k;
+    }
+    const prevRsi = rsi[bestK];
+    if (prevRsi !== null && b.low < bars[bestK].low && curRsi > prevRsi + 5.0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export interface CausalSRCluster {
+  mid: number;
+  touches: number;
+}
+
+/**
+ * Strictly causal rolling S/R cluster tracker for backtest & signal filtering.
+ * Pivot `p` is ONLY added at bar `i = p + right`, guaranteeing 100% zero lookahead.
+ */
+export function buildCausalSRClustersByBar(
+  bars: Candle[],
+  atr: (number | null)[],
+  left = 4,
+  right = 4,
+  windowBars = 160
+): CausalSRCluster[][] {
+  const n = bars.length;
+  const out: CausalSRCluster[][] = new Array(n);
+  const pivots: { idx: number; price: number }[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const p = i - right;
+    if (p >= left) {
+      let isHi = true;
+      let isLo = true;
+      for (let j = p - left; j <= p + right; j++) {
+        if (j === p) continue;
+        if (bars[j].high > bars[p].high) isHi = false;
+        if (bars[j].low < bars[p].low) isLo = false;
+        if (!isHi && !isLo) break;
+      }
+      if (isHi) pivots.push({ idx: p, price: bars[p].high });
+      if (isLo) pivots.push({ idx: p, price: bars[p].low });
+    }
+
+    const a = atr[i];
+    if (a === null || pivots.length === 0) {
+      out[i] = [];
+      continue;
+    }
+
+    const minIdx = i - windowBars;
+    const tol = a * 0.45;
+    const clusters: { sum: number; n: number; mid: number }[] = [];
+
+    for (let k = pivots.length - 1; k >= 0; k--) {
+      if (pivots[k].idx < minIdx) break;
+      const px = pivots[k].price;
+      let matched = false;
+      for (const cl of clusters) {
+        if (Math.abs(px - cl.mid) <= tol) {
+          cl.sum += px;
+          cl.n += 1;
+          cl.mid = cl.sum / cl.n;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        clusters.push({ sum: px, n: 1, mid: px });
+      }
+    }
+
+    out[i] = clusters
+      .filter((c) => c.n >= 2)
+      .map((c) => ({ mid: c.mid, touches: c.n }));
+  }
+
+  return out;
+}
+

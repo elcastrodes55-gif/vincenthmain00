@@ -137,10 +137,13 @@ export default function HeaderBar({
           aria-label="Mode tampilan"
           className="flex rounded border border-[#1E242E] bg-[#0B0D10] p-0.5 text-[11px] font-medium"
         >
-          <Link href="/simple" className="rounded px-2.5 py-1 text-[#8F9AA9] hover:text-[#E6EAF0]">
-            Simple
+          <Link href="/" className="rounded px-2.5 py-1 text-[#8F9AA9] hover:text-[#E6EAF0]">
+            Trading
           </Link>
-          <span className="rounded bg-[#19202B] px-2.5 py-1 text-[#E6EAF0]">Pro</span>
+          <Link href="/history" className="rounded px-2.5 py-1 text-[#8F9AA9] hover:text-[#E6EAF0]">
+            Riwayat
+          </Link>
+          <span className="rounded bg-[#19202B] px-2.5 py-1 text-[#D4A853]">Pro</span>
         </nav>
         <div className="hidden items-center gap-1 rounded border border-[#1E242E] bg-[#0B0D10] p-0.5 md:flex">
           {(

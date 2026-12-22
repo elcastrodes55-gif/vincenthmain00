@@ -34,6 +34,8 @@ interface CandlestickChartProps {
   visibility: OverlayVisibility;
   focusedZoneId: string | null;
   isLoading: boolean;
+  singleTpOnly?: boolean;
+  recommendedSlPlus?: number | null;
 }
 
 interface HoverOhlc {
@@ -64,6 +66,8 @@ export default function CandlestickChart({
   visibility,
   focusedZoneId,
   isLoading,
+  singleTpOnly = false,
+  recommendedSlPlus = null,
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -319,11 +323,13 @@ export default function CandlestickChart({
       tradePlan: analysis.tradePlan,
       visibility,
       focusedZoneId,
+      singleTpOnly,
+      recommendedSlPlus,
       lastBarTime:
         latestBar?.time ??
         (candles.length > 0 ? candles[candles.length - 1].time : null),
     });
-  }, [analysis, candles, latestBar, visibility, focusedZoneId]);
+  }, [analysis, candles, latestBar, visibility, focusedZoneId, singleTpOnly, recommendedSlPlus]);
 
   const activeOhlc =
     hoverOhlc ??

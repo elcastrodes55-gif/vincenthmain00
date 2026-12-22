@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchLiveSpotQuote, fetchSpotCandles } from "@/lib/marketData";
 import { analyzeXAUUSD, evaluateQuickBias } from "@/lib/signalEngine";
-import type { MtfBiasItem, Timeframe } from "@/lib/types";
+import { callAurumDb, isSupabaseConfigured } from "@/lib/supabaseServer";
+import type { LearningWeightsState, MtfBiasItem, Timeframe } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const VALID_TFS = new Set<Timeframe>(["1m", "5m", "15m", "30m", "1H", "4H", "1D"]);
 const MTF_LIST: Timeframe[] = ["15m", "1H", "4H", "1D"];
+
+async function loadLearningStateQuietly(): Promise<LearningWeightsState | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const res = await callAurumDb<{ weights: LearningWeightsState | null }>("get_learning");
+    return res.weights ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,10 +25,11 @@ export async function GET(req: NextRequest) {
     const tf: Timeframe = VALID_TFS.has(tfParam) ? tfParam : "15m";
     const targetBars = tf === "1D" ? 360 : 500;
 
-    // Fetch active timeframe candles, live quote, and MTF quick-bias candles in parallel
-    const [primaryRes, quote, ...mtfResults] = await Promise.all([
+    // Fetch active timeframe candles, live quote, learning weights, and MTF quick-bias candles in parallel
+    const [primaryRes, quote, learningState, ...mtfResults] = await Promise.all([
       fetchSpotCandles(tf, targetBars),
       fetchLiveSpotQuote(),
+      loadLearningStateQuietly(),
       ...MTF_LIST.map((mtf) =>
         mtf === tf
           ? Promise.resolve(null)
@@ -39,8 +51,6 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const analysis = analyzeXAUUSD(candles, tf, quote.price > 0 ? quote.price : undefined);
-
     const mtfConfluence: MtfBiasItem[] = MTF_LIST.map((mtf, idx) => {
       if (mtf === tf) {
         const q = evaluateQuickBias(candles);
@@ -58,6 +68,14 @@ export async function GET(req: NextRequest) {
         rsi: 50,
         priceVsEma50Pct: 0,
       };
+    });
+
+    const analysis = analyzeXAUUSD(candles, tf, quote.price > 0 ? quote.price : undefined, {
+      mtfConfluence,
+      dxyGoldImpact: quote.macro.dxyGoldImpact,
+      us10yChangePct: quote.macro.us10yChangePct,
+      liveSpreadUsd: quote.spreadUsd,
+      learningState,
     });
 
     return NextResponse.json(
