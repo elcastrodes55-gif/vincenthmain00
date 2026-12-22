@@ -1,11 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import AppNavBar from "./AppNavBar";
 import HeaderBar from "./HeaderBar";
 import BotSidebar from "./BotSidebar";
 import AuditDrawer from "./AuditDrawer";
-import SimpleView, { SIMPLE_VISIBILITY } from "./SimpleView";
 import { analyzeXAUUSD } from "@/lib/signalEngine";
 import type {
   AnalysisResult,
@@ -19,7 +21,7 @@ import type {
 const CandlestickChart = dynamic(() => import("./CandlestickChart"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-[#0B0D10] font-mono text-xs text-[#8F9AA9]">
+    <div className="flex h-full w-full items-center justify-center bg-[#090B0E] font-mono text-xs text-[#64748B]">
       Menyiapkan chart candlestick XAU/USD...
     </div>
   ),
@@ -45,7 +47,7 @@ interface AnalyzeApiResponse {
   error?: string;
 }
 
-export default function TradingTerminal({ simple = false }: { simple?: boolean }) {
+export default function TradingTerminal() {
   const [timeframe, setTimeframe] = useState<Timeframe>("15m");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [latestBar, setLatestBar] = useState<Candle | null>(null);
@@ -56,10 +58,8 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
   const [mtfConfluence, setMtfConfluence] = useState<MtfBiasItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [streamMode, setStreamMode] = useState<"WS" | "STREAM" | "CONNECTING">(
-    "CONNECTING"
-  );
-  const [auditOpen, setAuditOpen] = useState<boolean>(false);
+  const [streamLive, setStreamLive] = useState<boolean>(false);
+  const [statsOpen, setStatsOpen] = useState<boolean>(false);
   const [focusedZoneId, setFocusedZoneId] = useState<string | null>(null);
   const [visibility, setVisibility] = useState<OverlayVisibility>({
     srZones: true,
@@ -73,7 +73,6 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
   const wsConnectedRef = useRef<boolean>(false);
   const lastReanalyzeMsRef = useRef<number>(0);
 
-  // Merge an incoming live spot price into the currently forming candlestick in real time
   const applyLiveTick = useCallback(
     (price: number, tickTimeMs: number, tf: Timeframe) => {
       if (!Number.isFinite(price) || price <= 0) return;
@@ -103,7 +102,6 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
         };
         list.push(updatedBar);
         if (list.length > 600) list.shift();
-        // Recalculate technical analysis on every newly opened bar!
         setAnalysis(analyzeXAUUSD(list, tf, price));
         lastReanalyzeMsRef.current = Date.now();
       } else {
@@ -115,7 +113,6 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
           close: price,
         };
         list[list.length - 1] = updatedBar;
-        // Gently refresh indicator snapshot & S/R distances every 10 seconds
         if (Date.now() - lastReanalyzeMsRef.current > 10000) {
           setAnalysis(analyzeXAUUSD(list, tf, price));
           lastReanalyzeMsRef.current = Date.now();
@@ -127,7 +124,6 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
     []
   );
 
-  // Initial + Timeframe-Change Full Load from Vercel Server Route (ISP-proof!)
   const loadFullAnalysis = useCallback(async (tf: Timeframe) => {
     setIsLoading(true);
     setErrorMsg(null);
@@ -157,12 +153,13 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
         prevPriceRef.current = json.quote.price;
         setAnalysis(json.analysis);
         setMtfConfluence(json.mtfConfluence ?? []);
+        setStreamLive(true);
         lastReanalyzeMsRef.current = Date.now();
         lastErr = null;
         break;
       } catch (e) {
         lastErr =
-          e instanceof Error ? e : new Error("Gagal memuat data XAUUSD real-time");
+          e instanceof Error ? e : new Error("Gagal memuat data XAU/USD");
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 600));
         }
@@ -179,22 +176,19 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
     loadFullAnalysis(timeframe);
   }, [timeframe, loadFullAnalysis]);
 
-  // Hybrid Real-Time Streaming:
-  // 1) Direct OKX Institutional Spot XAU-USD WebSocket (sub-second ticks)
-  // 2) Automatic ISP-safe Vercel Server Feed (/api/quote) fallback & Swissquote Bid/Ask sync
+  // Real-time stream with automatic server polling fallback
   useEffect(() => {
     let closed = false;
     let ws: WebSocket | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     wsConnectedRef.current = false;
-    setStreamMode("CONNECTING");
 
     try {
       ws = new WebSocket("wss://ws.okx.com:8443/ws/v5/public");
       ws.onopen = () => {
         if (closed || !ws) return;
         wsConnectedRef.current = true;
-        setStreamMode("WS");
+        setStreamLive(true);
         ws.send(
           JSON.stringify({
             op: "subscribe",
@@ -246,19 +240,15 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
 
       ws.onerror = () => {
         wsConnectedRef.current = false;
-        if (!closed) setStreamMode("STREAM");
       };
 
       ws.onclose = () => {
         wsConnectedRef.current = false;
-        if (!closed) setStreamMode("STREAM");
       };
     } catch {
       wsConnectedRef.current = false;
-      setStreamMode("STREAM");
     }
 
-    // Server-side Vercel polling fallback (1.8s when WS unavailable, 6s for Swissquote Bid/Ask + DXY sync when WS active)
     let pollInFlight = false;
     const pollTimer = setInterval(async () => {
       if (closed || pollInFlight) return;
@@ -276,8 +266,8 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
         };
         if (closed || !data.quote) return;
 
+        setStreamLive(true);
         if (!wsUp) {
-          setStreamMode("STREAM");
           applyLiveTick(data.quote.price, data.quote.timestampMs, timeframe);
         }
         setQuote((prev) => ({
@@ -285,22 +275,14 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
           price: wsUp && prev ? prev.price : data.quote!.price,
         }));
       } catch {
-        // Transient network hiccup; next tick recovers automatically
+        // Silent recovery on next poll
       } finally {
         pollInFlight = false;
       }
-    }, 2000);
-
-    // If WS doesn't open within 2.5s (e.g., ISP DNS block), switch indicator to Vercel LIVE FEED
-    const fallbackNotice = setTimeout(() => {
-      if (!closed && !wsConnectedRef.current) {
-        setStreamMode("STREAM");
-      }
-    }, 2500);
+    }, 2200);
 
     return () => {
       closed = true;
-      clearTimeout(fallbackNotice);
       clearInterval(pollTimer);
       if (pingTimer) clearInterval(pingTimer);
       if (ws) {
@@ -317,54 +299,48 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
     setVisibility((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  if (simple) {
-    return (
-      <SimpleView
-        analysis={analysis}
-        quote={quote}
-        livePrice={livePrice}
-        tickDir={tickDir}
-        timeframe={timeframe}
-        onTimeframeChange={setTimeframe}
-        streamMode={streamMode}
-        errorMsg={errorMsg}
-        onRetry={() => loadFullAnalysis(timeframe)}
-        chart={
-          <CandlestickChart
-            candles={candles}
-            latestBar={latestBar}
-            analysis={analysis}
-            timeframe={timeframe}
-            visibility={SIMPLE_VISIBILITY}
-            focusedZoneId={null}
-            isLoading={isLoading}
-          />
-        }
-      />
-    );
-  }
+  const displayPrice = livePrice ?? quote?.price ?? null;
+  const open24h = quote?.open24h ?? displayPrice ?? 0;
+  const changeUsd = displayPrice !== null && open24h > 0 ? displayPrice - open24h : null;
+  const changePct =
+    changeUsd !== null && open24h > 0 ? (changeUsd / open24h) * 100 : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B0D10] lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[#090B0E] pb-16 md:pb-0 lg:h-screen lg:overflow-hidden">
+      <AppNavBar
+        livePrice={displayPrice}
+        changeUsd={changeUsd}
+        changePct={changePct}
+        tickDir={tickDir}
+        streamLive={streamLive}
+        fullWidth
+        rightSlot={
+          <Link
+            href="/trade"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#D4A853] px-3 py-1.5 text-xs font-semibold text-[#0B0D10] transition-colors hover:bg-[#E5BA64]"
+          >
+            <span>Mulai Trading</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      />
+
       <HeaderBar
         quote={quote}
-        livePrice={livePrice}
-        tickDirection={tickDir}
         timeframe={timeframe}
         onTimeframeChange={setTimeframe}
         visibility={visibility}
         onToggleOverlay={handleToggleOverlay}
-        streamMode={streamMode}
-        onOpenAudit={() => setAuditOpen(true)}
+        onOpenStats={() => setStatsOpen(true)}
       />
 
       {errorMsg && (
-        <div className="flex items-center justify-between border-b border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-2 text-xs text-[#FCA5A5]">
-          <span>Gangguan koneksi data pasar: {errorMsg}</span>
+        <div className="flex items-center justify-between border-b border-[#EF4444]/30 bg-[#EF4444]/10 px-4 py-2 text-xs text-[#FCA5A5]">
+          <span>Koneksi data pasar terganggu: {errorMsg}</span>
           <button
             type="button"
             onClick={() => loadFullAnalysis(timeframe)}
-            className="rounded border border-[#EF4444]/50 px-2.5 py-0.5 font-mono text-[11px] hover:bg-[#EF4444]/20"
+            className="rounded border border-[#EF4444]/40 px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#EF4444]/20"
           >
             Muat Ulang
           </button>
@@ -372,8 +348,8 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
       )}
 
       {/* Mobile Overlay Toggle Strip */}
-      <div className="flex items-center justify-between border-b border-[#1E242E] bg-[#101318] px-3 py-1.5 md:hidden">
-        <span className="text-[10px] font-mono text-[#5C6777]">OVERLAY</span>
+      <div className="flex items-center justify-between border-b border-[#1C222C] bg-[#0E1116] px-3 py-1.5 sm:hidden">
+        <span className="text-[11px] font-medium text-[#64748B]">Tampilan</span>
         <div className="flex items-center gap-1">
           {(
             [
@@ -387,9 +363,9 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
               key={key}
               type="button"
               onClick={() => handleToggleOverlay(key)}
-              className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                 visibility[key]
-                  ? "bg-[#19202B] text-[#E6EAF0]"
+                  ? "bg-[#1A212D] text-[#E6EAF0]"
                   : "text-[#5C6777]"
               }`}
             >
@@ -399,9 +375,9 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
         </div>
       </div>
 
-      {/* Main 2-Column Institutional Workspace */}
-      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_384px]">
-        <div className="h-[58vh] min-h-[380px] lg:h-full lg:min-h-0">
+      {/* Main 2-Column TradingView-style Workspace */}
+      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_348px] xl:grid-cols-[1fr_376px]">
+        <div className="h-[56vh] min-h-[380px] lg:h-full lg:min-h-0">
           <CandlestickChart
             candles={candles}
             latestBar={latestBar}
@@ -424,10 +400,9 @@ export default function TradingTerminal({ simple = false }: { simple?: boolean }
       </main>
 
       <AuditDrawer
-        open={auditOpen}
-        onClose={() => setAuditOpen(false)}
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
         analysis={analysis}
-        quote={quote}
       />
     </div>
   );

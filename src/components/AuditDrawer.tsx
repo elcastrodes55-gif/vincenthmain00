@@ -1,17 +1,16 @@
 "use client";
 
-import { CheckCircle2, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   SR_ZONE_EMPIRICAL_AUDIT,
   WALK_FORWARD_BENCHMARKS,
 } from "@/lib/researchBenchmarks";
-import type { AnalysisResult, LiveQuote } from "@/lib/types";
+import type { AnalysisResult } from "@/lib/types";
 
 interface AuditDrawerProps {
   open: boolean;
   onClose: () => void;
   analysis: AnalysisResult | null;
-  quote: LiveQuote | null;
 }
 
 function formatDateShort(unixSec: number): string {
@@ -29,14 +28,12 @@ export default function AuditDrawer({
   open,
   onClose,
   analysis,
-  quote,
 }: AuditDrawerProps) {
   if (!open) return null;
 
   const bt = analysis?.backtest;
   const curve = bt?.equityCurve ?? [];
 
-  // Build crisp SVG polyline path for live timeframe equity curve
   let svgPoints = "";
   let zeroY = 50;
   if (curve.length >= 2) {
@@ -58,27 +55,27 @@ export default function AuditDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/65"
+      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Audit Akurasi & Backtest Walk-Forward"
+      aria-label="Statistik Performa Historis"
     >
-      <div className="flex h-full w-full max-w-2xl flex-col border-l border-[#1E242E] bg-[#0E1116]">
+      <div className="flex h-full w-full max-w-xl flex-col border-l border-[#1C222C] bg-[#0B0D10]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#1E242E] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#1C222C] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#E6EAF0]">
-              Audit Akurasi & Backtest Walk-Forward — AURUM QUANT V4
+            <h2 className="text-sm font-semibold text-[#F1F5F9]">
+              Statistik Performa XAU/USD
             </h2>
-            <p className="mt-0.5 text-[11px] text-[#8F9AA9]">
-              Zero-lookahead · HTF + DXY + S/R Snap + Sweep/FVG + Single-TP & SL+
+            <p className="mt-0.5 text-xs text-[#64748B]">
+              Rekam jejak sinyal historis termasuk biaya spread
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup panel audit"
-            className="rounded border border-[#1E242E] p-1.5 text-[#8F9AA9] hover:border-[#2A3342] hover:text-[#E6EAF0]"
+            aria-label="Tutup panel statistik"
+            className="rounded-lg border border-[#1E242E] p-1.5 text-[#8F9AA9] transition-colors hover:border-[#2A3342] hover:text-[#E6EAF0]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -86,81 +83,32 @@ export default function AuditDrawer({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* 1. Real-Time Feed Precision Cross-Audit */}
-          {quote && (
-            <section className="rounded border border-[#1E242E] bg-[#101318] p-3.5">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F9AA9]">
-                  1. Audit Presisi Feed Real-Time (Multi-Sumber)
-                </span>
-                <span className="flex items-center gap-1 font-mono text-[10px] text-[#10B981]">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {quote.feedAudit.auditStatus}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 font-mono text-xs tabular-nums sm:grid-cols-4">
-                <div className="rounded border border-[#1E242E] bg-[#0B0D10] p-2">
-                  <div className="text-[9px] text-[#5C6777]">OKX SPOT INDEX</div>
-                  <div className="mt-0.5 font-semibold text-[#E6EAF0]">
-                    {quote.feedAudit.okxSpot
-                      ? `$${quote.feedAudit.okxSpot.toFixed(2)}`
-                      : "—"}
-                  </div>
-                </div>
-                <div className="rounded border border-[#1E242E] bg-[#0B0D10] p-2">
-                  <div className="text-[9px] text-[#5C6777]">SWISSQUOTE BBO</div>
-                  <div className="mt-0.5 font-semibold text-[#E6EAF0]">
-                    {quote.feedAudit.swissquoteMid
-                      ? `$${quote.feedAudit.swissquoteMid.toFixed(2)}`
-                      : "—"}
-                  </div>
-                </div>
-                <div className="rounded border border-[#1E242E] bg-[#0B0D10] p-2">
-                  <div className="text-[9px] text-[#5C6777]">GOLD-API SPOT</div>
-                  <div className="mt-0.5 font-semibold text-[#E6EAF0]">
-                    {quote.feedAudit.goldApiSpot
-                      ? `$${quote.feedAudit.goldApiSpot.toFixed(2)}`
-                      : "—"}
-                  </div>
-                </div>
-                <div className="rounded border border-[#1E242E] bg-[#0B0D10] p-2">
-                  <div className="text-[9px] text-[#5C6777]">MAX DELTA</div>
-                  <div className="mt-0.5 font-semibold text-[#D4A853]">
-                    {quote.feedAudit.maxDeltaUsd !== null
-                      ? `$${quote.feedAudit.maxDeltaUsd.toFixed(2)}`
-                      : "—"}
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* 2. Live Timeframe Backtest */}
+          {/* 1. Active Chart Timeframe Performance */}
           {bt && analysis && (
-            <section className="rounded border border-[#1E242E] bg-[#101318] p-3.5">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F9AA9]">
-                  2. Live Backtest Chart Aktif ({analysis.timeframe})
+            <section className="rounded-xl border border-[#1E242E] bg-[#101318] p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-xs font-medium text-[#CBD5E1]">
+                  Timeframe Aktif ({analysis.timeframe})
                 </span>
-                <span className="font-mono text-[10px] text-[#5C6777]">
-                  Asumsi Spread ${bt.spreadAssumedUsd.toFixed(2)} · 45% TP1+BE
+                <span className="font-mono text-[11px] text-[#64748B]">
+                  Spread ${bt.spreadAssumedUsd.toFixed(2)}
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2 font-mono tabular-nums sm:grid-cols-6">
                 {[
-                  ["TRADES", String(bt.totalTrades), "text-[#E6EAF0]"],
-                  ["WIN RATE", `${bt.winRate}%`, bt.winRate >= 50 ? "text-[#10B981]" : "text-[#CBD5E1]"],
-                  ["TP1 HIT", `${bt.tp1HitRate}%`, "text-[#CBD5E1]"],
-                  ["PROFIT FACTOR", bt.profitFactor.toFixed(2), bt.profitFactor >= 1.2 ? "text-[#10B981]" : "text-[#E7C374]"],
-                  ["NET RETURN", `${bt.totalR >= 0 ? "+" : ""}${bt.totalR.toFixed(2)}R`, bt.totalR >= 0 ? "text-[#10B981]" : "text-[#EF4444]"],
-                  ["MAX DD", `-${bt.maxDrawdownR.toFixed(2)}R`, "text-[#F87171]"],
+                  ["Sinyal", String(bt.totalTrades), "text-[#E6EAF0]"],
+                  ["Win Rate", `${bt.winRate}%`, bt.winRate >= 50 ? "text-[#10B981]" : "text-[#CBD5E1]"],
+                  ["Hit TP1", `${bt.tp1HitRate}%`, "text-[#CBD5E1]"],
+                  ["PF", bt.profitFactor.toFixed(2), bt.profitFactor >= 1.2 ? "text-[#10B981]" : "text-[#E7C374]"],
+                  ["Hasil", `${bt.totalR >= 0 ? "+" : ""}${bt.totalR.toFixed(1)}R`, bt.totalR >= 0 ? "text-[#10B981]" : "text-[#EF4444]"],
+                  ["Max DD", `-${bt.maxDrawdownR.toFixed(1)}R`, "text-[#F87171]"],
                 ].map(([label, val, cls]) => (
                   <div
                     key={label}
-                    className="rounded border border-[#1E242E] bg-[#0B0D10] p-2"
+                    className="rounded-lg border border-[#1E242E] bg-[#090B0E] p-2"
                   >
-                    <div className="text-[9px] text-[#5C6777]">{label}</div>
+                    <div className="font-sans text-[10px] text-[#64748B]">{label}</div>
                     <div className={`mt-0.5 text-xs font-semibold ${cls}`}>
                       {val}
                     </div>
@@ -169,14 +117,11 @@ export default function AuditDrawer({
               </div>
 
               {svgPoints && (
-                <div className="mt-3 rounded border border-[#1E242E] bg-[#0B0D10] p-2.5">
-                  <div className="mb-1 text-[10px] font-mono text-[#5C6777]">
-                    KURVA EKUITAS KUMULATIF (R-MULTIPLE)
+                <div className="mt-3 rounded-lg border border-[#1E242E] bg-[#090B0E] p-3">
+                  <div className="mb-1.5 text-[11px] text-[#64748B]">
+                    Kurva Pertumbuhan (R)
                   </div>
-                  <svg
-                    viewBox="0 0 520 96"
-                    className="h-24 w-full overflow-visible"
-                  >
+                  <svg viewBox="0 0 520 96" className="h-24 w-full overflow-visible">
                     <line
                       x1="0"
                       y1={zeroY}
@@ -196,18 +141,17 @@ export default function AuditDrawer({
                 </div>
               )}
 
-              {/* Recent Signals Log */}
               {bt.recentTrades.length > 0 && (
-                <div className="mt-3 overflow-x-auto rounded border border-[#1E242E] bg-[#0B0D10]">
+                <div className="mt-3 overflow-x-auto rounded-lg border border-[#1E242E] bg-[#090B0E]">
                   <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                    <thead className="border-b border-[#1E242E] text-[9px] text-[#5C6777]">
+                    <thead className="border-b border-[#1E242E] font-sans text-[10px] text-[#64748B]">
                       <tr>
-                        <th className="px-2.5 py-1.5">WAKTU (WIB)</th>
-                        <th className="px-2 py-1.5">SINYAL</th>
-                        <th className="px-2 py-1.5">ENTRY</th>
-                        <th className="px-2 py-1.5">SL</th>
-                        <th className="px-2 py-1.5">TP2</th>
-                        <th className="px-2.5 py-1.5 text-right">HASIL</th>
+                        <th className="px-3 py-2">Waktu (WIB)</th>
+                        <th className="px-2 py-2">Arah</th>
+                        <th className="px-2 py-2">Entry</th>
+                        <th className="px-2 py-2">SL</th>
+                        <th className="px-2 py-2">TP</th>
+                        <th className="px-3 py-2 text-right">Hasil</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -216,10 +160,10 @@ export default function AuditDrawer({
                           key={t.id}
                           className="border-b border-[#1E242E]/60 last:border-b-0"
                         >
-                          <td className="px-2.5 py-1.5 text-[#8F9AA9]">
+                          <td className="px-3 py-2 text-[#8F9AA9]">
                             {formatDateShort(t.time)}
                           </td>
-                          <td className="px-2 py-1.5">
+                          <td className="px-2 py-2">
                             <span
                               className={
                                 t.action === "BUY"
@@ -228,22 +172,13 @@ export default function AuditDrawer({
                               }
                             >
                               {t.action}
-                            </span>{" "}
-                            <span className="text-[10px] text-[#5C6777]">
-                              {t.setupType}
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 text-[#E6EAF0]">
-                            {t.entry.toFixed(2)}
-                          </td>
-                          <td className="px-2 py-1.5 text-[#F87171]">
-                            {t.stopLoss.toFixed(2)}
-                          </td>
-                          <td className="px-2 py-1.5 text-[#34D399]">
-                            {t.tp2.toFixed(2)}
-                          </td>
+                          <td className="px-2 py-2 text-[#E6EAF0]">{t.entry.toFixed(2)}</td>
+                          <td className="px-2 py-2 text-[#F87171]">{t.stopLoss.toFixed(2)}</td>
+                          <td className="px-2 py-2 text-[#34D399]">{t.tp2.toFixed(2)}</td>
                           <td
-                            className={`px-2.5 py-1.5 text-right font-semibold ${
+                            className={`px-3 py-2 text-right font-semibold ${
                               t.outcome === "OPEN"
                                 ? "text-[#D4A853]"
                                 : (t.realizedR ?? 0) >= 0
@@ -252,8 +187,8 @@ export default function AuditDrawer({
                             }`}
                           >
                             {t.outcome === "OPEN"
-                              ? "AKTIF"
-                              : `${(t.realizedR ?? 0) >= 0 ? "+" : ""}${(t.realizedR ?? 0).toFixed(2)}R (${t.outcome})`}
+                              ? "Aktif"
+                              : `${(t.realizedR ?? 0) >= 0 ? "+" : ""}${(t.realizedR ?? 0).toFixed(2)}R`}
                           </td>
                         </tr>
                       ))}
@@ -264,30 +199,26 @@ export default function AuditDrawer({
             </section>
           )}
 
-          {/* 3. Multi-Year Walk-Forward Research Proof */}
-          <section className="rounded border border-[#1E242E] bg-[#101318] p-3.5">
+          {/* 2. Multi-Year Benchmark */}
+          <section className="rounded-xl border border-[#1E242E] bg-[#101318] p-4">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F9AA9]">
-                3. Validasi Walk-Forward Multi-Tahun (12/12 Split Positif)
+              <span className="text-xs font-medium text-[#CBD5E1]">
+                Uji Historis Multi-Tahun
               </span>
-              <span className="font-mono text-[10px] text-[#10B981]">
-                OOS Total +36.58R
+              <span className="font-mono text-xs font-semibold text-[#10B981]">
+                +36.58R
               </span>
             </div>
-            <p className="mb-2.5 text-[11px] text-[#8F9AA9]">
-              Diuji kronologis pada 25.500+ candle XAUUSD riil (60% In-Sample vs 40% Out-of-Sample tak terlihat) dengan biaya spread riil $0.50–$1.00.
-            </p>
-            <div className="overflow-x-auto rounded border border-[#1E242E] bg-[#0B0D10]">
+            <div className="overflow-x-auto rounded-lg border border-[#1E242E] bg-[#090B0E]">
               <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                <thead className="border-b border-[#1E242E] text-[9px] text-[#5C6777]">
+                <thead className="border-b border-[#1E242E] font-sans text-[10px] text-[#64748B]">
                   <tr>
-                    <th className="px-2.5 py-1.5">DATASET</th>
-                    <th className="px-2 py-1.5">TF</th>
-                    <th className="px-2 py-1.5">TRADES</th>
-                    <th className="px-2 py-1.5">WR</th>
-                    <th className="px-2 py-1.5">PF</th>
-                    <th className="px-2 py-1.5">OOS PF</th>
-                    <th className="px-2.5 py-1.5 text-right">NET R</th>
+                    <th className="px-3 py-2">Periode</th>
+                    <th className="px-2 py-2">TF</th>
+                    <th className="px-2 py-2">Trade</th>
+                    <th className="px-2 py-2">WR</th>
+                    <th className="px-2 py-2">PF</th>
+                    <th className="px-3 py-2 text-right">Net R</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -296,23 +227,12 @@ export default function AuditDrawer({
                       key={`${row.dataset}-${row.timeframe}`}
                       className="border-b border-[#1E242E]/60 last:border-b-0"
                     >
-                      <td className="px-2.5 py-1.5 text-[#CBD5E1]">
-                        {row.dataset}
-                      </td>
-                      <td className="px-2 py-1.5 text-[#D4A853]">
-                        {row.timeframe}
-                      </td>
-                      <td className="px-2 py-1.5 text-[#8F9AA9]">{row.trades}</td>
-                      <td className="px-2 py-1.5 text-[#E6EAF0]">
-                        {row.winRate.toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-1.5 text-[#10B981]">
-                        {row.profitFactor.toFixed(2)}
-                      </td>
-                      <td className="px-2 py-1.5 text-[#34D399]">
-                        {row.outOfSamplePf.toFixed(2)}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-right font-semibold text-[#10B981]">
+                      <td className="px-3 py-2 text-[#CBD5E1]">{row.dataset}</td>
+                      <td className="px-2 py-2 text-[#D4A853]">{row.timeframe}</td>
+                      <td className="px-2 py-2 text-[#8F9AA9]">{row.trades}</td>
+                      <td className="px-2 py-2 text-[#E6EAF0]">{row.winRate.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-[#10B981]">{row.profitFactor.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#10B981]">
                         +{row.totalR.toFixed(2)}R
                       </td>
                     </tr>
@@ -322,20 +242,19 @@ export default function AuditDrawer({
             </div>
           </section>
 
-          {/* 4. Empirical S/R Zone Bounce Audit */}
-          <section className="rounded border border-[#1E242E] bg-[#101318] p-3.5">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8F9AA9]">
-              4. Audit Statistik Akurasi Zona Support & Resistance
+          {/* 3. S/R Zone Reliability */}
+          <section className="rounded-xl border border-[#1E242E] bg-[#101318] p-4">
+            <div className="mb-2 text-xs font-medium text-[#CBD5E1]">
+              Akurasi Area Support & Resistance
             </div>
-            <div className="overflow-x-auto rounded border border-[#1E242E] bg-[#0B0D10]">
+            <div className="overflow-x-auto rounded-lg border border-[#1E242E] bg-[#090B0E]">
               <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                <thead className="border-b border-[#1E242E] text-[9px] text-[#5C6777]">
+                <thead className="border-b border-[#1E242E] font-sans text-[10px] text-[#64748B]">
                   <tr>
-                    <th className="px-2.5 py-1.5">DATASET</th>
-                    <th className="px-2 py-1.5">SENTUHAN</th>
-                    <th className="px-2 py-1.5">BOUNCE RATE</th>
-                    <th className="px-2 py-1.5">BASELINE ACAK</th>
-                    <th className="px-2.5 py-1.5 text-right">EDGE</th>
+                    <th className="px-3 py-2">Periode</th>
+                    <th className="px-2 py-2">Sentuhan</th>
+                    <th className="px-2 py-2">Pantulan</th>
+                    <th className="px-3 py-2 text-right">Keunggulan</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -344,19 +263,12 @@ export default function AuditDrawer({
                       key={r.dataset}
                       className="border-b border-[#1E242E]/60 last:border-b-0"
                     >
-                      <td className="px-2.5 py-1.5 text-[#CBD5E1]">
-                        {r.dataset}
-                      </td>
-                      <td className="px-2 py-1.5 text-[#8F9AA9]">
+                      <td className="px-3 py-2 text-[#CBD5E1]">{r.dataset}</td>
+                      <td className="px-2 py-2 text-[#8F9AA9]">
                         {r.touchesAudited.toLocaleString("id-ID")}
                       </td>
-                      <td className="px-2 py-1.5 text-[#E6EAF0]">
-                        {r.bounceRate.toFixed(1)}%
-                      </td>
-                      <td className="px-2 py-1.5 text-[#8F9AA9]">
-                        {r.randomBaseline.toFixed(1)}%
-                      </td>
-                      <td className="px-2.5 py-1.5 text-right font-semibold text-[#10B981]">
+                      <td className="px-2 py-2 text-[#E6EAF0]">{r.bounceRate.toFixed(1)}%</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#10B981]">
                         +{r.edgePct.toFixed(1)}%
                       </td>
                     </tr>
@@ -366,8 +278,8 @@ export default function AuditDrawer({
             </div>
           </section>
 
-          <p className="text-[10px] leading-relaxed text-[#5C6777]">
-            Disclaimer: Mesin ini bekerja murni berbasis analisa teknikal kuantitatif historis (tidak ada jaminan profit di masa depan). Selalu gunakan manajemen risiko ketat maksimal 1%–2% per posisi dan hindari eksekusi tepat saat rilis berita berdampak tinggi (CPI/NFP/FOMC).
+          <p className="text-[11px] leading-relaxed text-[#64748B]">
+            Performa historis bukan jaminan hasil di masa depan. Selalu terapkan manajemen risiko yang disiplin pada setiap posisi.
           </p>
         </div>
       </div>

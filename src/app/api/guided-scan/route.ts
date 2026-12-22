@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   getOrBootstrapLearningState,
-  recalibrateWithUserTrades,
+  triggerAutoLearningIfNeeded,
 } from "@/lib/learningServer";
 import { fetchLiveSpotQuote, fetchSpotCandles } from "@/lib/marketData";
 import {
@@ -24,19 +24,19 @@ export const dynamic = "force-dynamic";
 
 const SCAN_TFS: Timeframe[] = ["5m", "15m", "1H", "4H"];
 const TF_LABELS_ID: Record<Timeframe, string> = {
-  "1m": "Candle 1 Menit",
-  "5m": "Candle 5 Menit",
-  "15m": "Candle 15 Menit",
-  "30m": "Candle 30 Menit",
-  "1H": "Candle 1 Jam",
-  "4H": "Candle 4 Jam",
-  "1D": "Candle Harian",
+  "1m": "1 Menit",
+  "5m": "5 Menit",
+  "15m": "15 Menit",
+  "30m": "30 Menit",
+  "1H": "1 Jam",
+  "4H": "4 Jam",
+  "1D": "Harian",
 };
 
 const TF_PREFERENCE_BONUS: Record<Timeframe, number> = {
   "1m": 0,
   "5m": 2,
-  "15m": 8, // sweet spot for intraday small-account Cent execution
+  "15m": 8,
   "30m": 6,
   "1H": 7,
   "4H": 4,
@@ -60,10 +60,9 @@ export async function GET() {
   const started = Date.now();
 
   try {
-    // 1. Parallel fetch: Live Quote + 5m/15m/1H/4H/1D candles + Active Learning State (target ~1-2s!)
     const [quote, learningBundle, c5m, c15m, c1h, c4h, c1d] = await Promise.all([
       fetchLiveSpotQuote(),
-      getOrBootstrapLearningState(false).catch(() => null),
+      getOrBootstrapLearningState().catch(() => null),
       fetchSpotCandles("5m", 260).catch(() => null),
       fetchSpotCandles("15m", 320).catch(() => null),
       fetchSpotCandles("1H", 280).catch(() => null),
@@ -79,7 +78,6 @@ export async function GET() {
       "1D": c1d ? syncLastBar(c1d.candles, quote.price) : undefined,
     };
 
-    // 2. Build MTF Confluence (15m, 1H, 4H, 1D)
     const mtfList: Timeframe[] = ["15m", "1H", "4H", "1D"];
     const mtfConfluence: MtfBiasItem[] = mtfList.map((tf) => {
       const bars = candleMap[tf];
@@ -92,11 +90,7 @@ export async function GET() {
     const b4h = mtfConfluence.find((m) => m.timeframe === "4H")?.bias ?? "SIDEWAYS";
     const b1d = mtfConfluence.find((m) => m.timeframe === "1D")?.bias ?? "SIDEWAYS";
     const macroTrend: MarketBias =
-      b4h === b1d
-        ? b4h
-        : b4h !== "SIDEWAYS"
-          ? b4h
-          : b1d;
+      b4h === b1d ? b4h : b4h !== "SIDEWAYS" ? b4h : b1d;
 
     const maxNormalSpread = getMaxAllowedLiveSpread("15m");
     const spreadWide = quote.spreadUsd > maxNormalSpread;
@@ -104,23 +98,22 @@ export async function GET() {
 
     const dxyLabelId =
       quote.macro.dxyGoldImpact === "BULLISH_GOLD"
-        ? `DXY melemah (${quote.macro.dxyChangePct?.toFixed(2) ?? "—"}%) — dukung Emas NAIK`
+        ? `DXY melemah (${quote.macro.dxyChangePct?.toFixed(2) ?? "—"}%)`
         : quote.macro.dxyGoldImpact === "BEARISH_GOLD"
-          ? `DXY menguat (+${quote.macro.dxyChangePct?.toFixed(2) ?? "—"}%) — tekan Emas TURUN`
+          ? `DXY menguat (+${quote.macro.dxyChangePct?.toFixed(2) ?? "—"}%)`
           : quote.macro.dxyPrice
             ? `DXY netral (${quote.macro.dxyPrice.toFixed(2)})`
-            : "Data DXY netral";
+            : "DXY netral";
 
     const macroLabelId =
       macroTrend === "BULLISH"
-        ? "Tren Besar (4H/1D) NAIK"
+        ? "Tren Naik"
         : macroTrend === "BEARISH"
-          ? "Tren Besar (4H/1D) TURUN"
-          : "Tren Besar (4H/1D) DATAR";
+          ? "Tren Turun"
+          : "Sideways";
 
     const learningState = learningBundle?.state ?? null;
 
-    // 3. Evaluate QUANT V4 across non-scalping timeframes (5m, 15m, 1H, 4H)
     const candidates: GuidedScanCandidate[] = [];
     const timeframeSummaries: GuidedScanResponse["timeframeSummaries"] = [];
     const newMarketSamples = [];
@@ -132,7 +125,7 @@ export async function GET() {
           timeframe: tf,
           bias: "SIDEWAYS",
           status: "WAIT",
-          reason: "Data candle tidak cukup",
+          reason: "Data belum cukup",
         });
         continue;
       }
@@ -160,7 +153,6 @@ export async function GET() {
         (plan.action === "BUY" || plan.action === "SELL") &&
         !plan.spreadBlocked
       ) {
-        // Check entry freshness: don't recommend chasing if live price moved > 0.65R past entry
         const d = plan.action === "BUY" ? 1 : -1;
         const moveFromEntry = (quote.price - plan.entry) * d;
         const slHitAlready = (quote.price - plan.stopLoss) * d <= 0;
@@ -171,9 +163,7 @@ export async function GET() {
             timeframe: tf,
             bias: analysis.bias,
             status: "WAIT",
-            reason: tooLate
-              ? "Sinyal sudah melaju — jangan kejar harga"
-              : "Sinyal terakhir sudah invalid",
+            reason: tooLate ? "Harga sudah bergerak menjauh" : "Setup sudah tidak berlaku",
           });
           continue;
         }
@@ -181,10 +171,7 @@ export async function GET() {
         const prob = plan.calibratedProb ?? plan.confidence / 100;
         const gradeBonus = plan.grade === "A+" ? 14 : plan.grade === "A" ? 7 : 0;
         const rankScore =
-          plan.confidence +
-          prob * 25 +
-          gradeBonus +
-          TF_PREFERENCE_BONUS[tf];
+          plan.confidence + prob * 25 + gradeBonus + TF_PREFERENCE_BONUS[tf];
 
         const tpDistanceUsd = Math.round(Math.abs(plan.singleTp - plan.entry) * 100) / 100;
 
@@ -227,7 +214,7 @@ export async function GET() {
           timeframe: tf,
           bias: analysis.bias,
           status: "SIGNAL",
-          reason: `${plan.action} Grade ${plan.grade} (${plan.singleTpR}R)`,
+          reason: `${plan.action} · Grade ${plan.grade} (${plan.singleTpR}R)`,
         });
       } else {
         timeframeSummaries.push({
@@ -235,17 +222,17 @@ export async function GET() {
           bias: analysis.bias,
           status: "WAIT",
           reason: plan.spreadBlocked
-            ? "Ditahan: spread melebar"
+            ? "Spread sedang melebar"
             : analysis.bias === "SIDEWAYS"
-              ? "Pasar datar (ADX rendah)"
-              : "Menunggu konfirmasi pullback/struktur",
+              ? "Pasar datar"
+              : "Menunggu konfirmasi",
         });
       }
     }
 
-    // Background-safe throttled sample sync into Supabase (never slows response if skipped)
+    // Silent background sample refresh (throttled to once every 6 hours)
     if (newMarketSamples.length > 0) {
-      void recalibrateWithUserTrades(newMarketSamples.slice(-60));
+      void triggerAutoLearningIfNeeded("SCAN_CHECK", newMarketSamples.slice(-60));
     }
 
     candidates.sort((a, b) => b.score - a.score);
@@ -253,20 +240,16 @@ export async function GET() {
 
     let blockReason: string | null = null;
     if (spreadWide) {
-      blockReason = `Spread live Swissquote sedang melebar ($${quote.spreadUsd.toFixed(2)}). Tahan entry sampai spread kembali normal (< $${maxNormalSpread.toFixed(2)}).`;
+      blockReason = `Spread sedang melebar ($${quote.spreadUsd.toFixed(2)}). Tunggu hingga kembali di bawah $${maxNormalSpread.toFixed(2)}.`;
     } else if (isRollover) {
-      blockReason =
-        "Sedang jam Rollover harian (likuiditas tipis & spread rawan loncat). Tunggu sesi Asia/London dibuka.";
+      blockReason = "Sedang jam rollover pasar. Tunggu sesi Asia atau London dibuka.";
     }
 
     let waitReason: string | null = null;
     if (!bestCandidate) {
-      if (blockReason) {
-        waitReason = blockReason;
-      } else {
-        waitReason =
-          "Belum ada setup berprobabilitas tinggi di 5m, 15m, 1H, maupun 4H. Disiplin tunggu — bot terus memantau otomatis.";
-      }
+      waitReason =
+        blockReason ??
+        "Belum ada peluang dengan kualitas tinggi di 5m, 15m, 1H, maupun 4H.";
     }
 
     const response: GuidedScanResponse = {
@@ -280,8 +263,8 @@ export async function GET() {
         isKillzone: quote.session.isKillzone,
         spreadStatus: spreadWide ? "WIDE" : "NORMAL",
         spreadLabelId: spreadWide
-          ? `Melebar ($${quote.spreadUsd.toFixed(2)}) — Tahan Entry`
-          : `Normal ($${quote.spreadUsd.toFixed(2)} · ${quote.spreadPips.toFixed(1)}p)`,
+          ? `Melebar ($${quote.spreadUsd.toFixed(2)})`
+          : `Normal ($${quote.spreadUsd.toFixed(2)})`,
         macroTrend,
         macroLabelId,
         dxyLabelId,

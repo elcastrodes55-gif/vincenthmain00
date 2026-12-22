@@ -19,17 +19,23 @@ interface DbLearningResponse {
   recent_samples: MarketSignalSample[];
 }
 
-let lastAutoSyncMs = 0;
+export type LearningTriggerReason =
+  | "SESSION_FINISHED"
+  | "TRADE_CLOSED"
+  | "SCAN_CHECK";
+
+let lastMarketHarvestMs = 0;
+let lastCalibrationMs = 0;
+
+const MARKET_HARVEST_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours for background market sample refresh
+const SESSION_FINISH_COOLDOWN_MS = 60 * 1000; // 1 minute dedupe on pause/lock
+const TRADE_CLOSED_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown on urgent trade-driven update
 
 /**
- * Fetches active learning state from Supabase.
- * If database has 0 market samples yet (fresh deployment), automatically bootstraps
- * Layer 1 online learning from real OKX historical XAU-USD candles (15m, 1H, 4H) so
- * self-learning is active from Day 1!
+ * Reads active learning state silently. On a fresh database (0 samples),
+ * automatically bootstraps Layer 1 from live OKX historical signals once.
  */
-export async function getOrBootstrapLearningState(
-  forceRefreshSamples = false
-): Promise<{
+export async function getOrBootstrapLearningState(): Promise<{
   state: LearningWeightsState;
   storageMode: "supabase" | "local";
   recentSamplesCount: number;
@@ -37,22 +43,6 @@ export async function getOrBootstrapLearningState(
   recentUserTrades: Partial<StoredTradePlan>[];
 }> {
   if (!isSupabaseConfigured()) {
-    // Local fallback: still run real Layer-1 learning on live OKX data if requested
-    if (forceRefreshSamples) {
-      const samples = await harvestFreshMarketSamples();
-      const calibrated = calibrateLearningModel({
-        marketSamples: samples,
-        userTrades: [],
-        previousVersion: 0,
-      });
-      return {
-        state: calibrated,
-        storageMode: "local",
-        recentSamplesCount: samples.length,
-        userTradesCount: 0,
-        recentUserTrades: [],
-      };
-    }
     return {
       state: createDefaultLearningState(),
       storageMode: "local",
@@ -63,12 +53,7 @@ export async function getOrBootstrapLearningState(
   }
 
   const db = await callAurumDb<DbLearningResponse>("get_learning");
-  const shouldHarvest =
-    forceRefreshSamples ||
-    db.market_samples_count === 0 ||
-    !db.weights;
-
-  if (!shouldHarvest && db.weights) {
+  if (db.weights && db.market_samples_count > 0) {
     return {
       state: db.weights,
       storageMode: "supabase",
@@ -78,18 +63,78 @@ export async function getOrBootstrapLearningState(
     };
   }
 
-  // Harvest real completed QUANT V4 signals across 15m, 1H, 4H and ingest with dedupe
-  const freshSamples = await harvestFreshMarketSamples();
-  if (freshSamples.length > 0) {
-    await callAurumDb("ingest_samples", { samples: freshSamples }).catch(() => {});
+  return runFullCalibration(true);
+}
+
+/**
+ * Efficient, 100% automatic event-driven self-learning trigger (zero manual UI button):
+ * 1. SESSION_FINISHED (session paused, target hit, or loss limit hit): always learns (1m dedupe).
+ * 2. TRADE_CLOSED: triggers immediately if >= 3 new trades accumulated OR performance shift
+ *    detected (2 consecutive SLs), protected by 5m cooldown.
+ * 3. SCAN_CHECK: silently refreshes market samples at most once every 6 hours.
+ */
+export async function triggerAutoLearningIfNeeded(
+  reason: LearningTriggerReason,
+  extraSamples: MarketSignalSample[] = []
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
+  const now = Date.now();
+  try {
+    if (reason === "SCAN_CHECK") {
+      if (now - lastMarketHarvestMs < MARKET_HARVEST_COOLDOWN_MS) return false;
+      if (extraSamples.length === 0) return false;
+      await callAurumDb("ingest_samples", { samples: extraSamples });
+      lastMarketHarvestMs = now;
+      await runFullCalibration(false);
+      return true;
+    }
+
+    if (reason === "SESSION_FINISHED") {
+      if (now - lastCalibrationMs < SESSION_FINISH_COOLDOWN_MS) return false;
+      const shouldHarvest = now - lastMarketHarvestMs >= 3 * 60 * 60 * 1000;
+      await runFullCalibration(shouldHarvest);
+      return true;
+    }
+
+    // TRADE_CLOSED: check significant new data (>= 3 trades) or regime shift (2 consecutive SL)
+    if (now - lastCalibrationMs < TRADE_CLOSED_COOLDOWN_MS) return false;
+    const db = await callAurumDb<DbLearningResponse>("get_learning");
+    const lastUserCount = db.weights?.user_trades_count ?? 0;
+    const newTradesDelta = db.user_trades.length - lastUserCount;
+    const recentTwoSl =
+      db.user_trades.length >= 2 &&
+      db.user_trades[0]?.status === "HIT_SL" &&
+      db.user_trades[1]?.status === "HIT_SL";
+
+    if (newTradesDelta >= 3 || recentTwoSl || !db.weights) {
+      await runFullCalibration(false);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function runFullCalibration(harvestMarket: boolean): Promise<{
+  state: LearningWeightsState;
+  storageMode: "supabase";
+  recentSamplesCount: number;
+  userTradesCount: number;
+  recentUserTrades: Partial<StoredTradePlan>[];
+}> {
+  if (harvestMarket) {
+    const freshSamples = await harvestFreshMarketSamples();
+    if (freshSamples.length > 0) {
+      await callAurumDb("ingest_samples", { samples: freshSamples }).catch(() => {});
+    }
+    lastMarketHarvestMs = Date.now();
   }
 
-  // Re-fetch combined rolling window + user trades and calibrate
   const updated = await callAurumDb<DbLearningResponse>("get_learning");
-  const samplesForModel =
-    updated.recent_samples.length > 0 ? updated.recent_samples : freshSamples;
   const calibrated = calibrateLearningModel({
-    marketSamples: samplesForModel,
+    marketSamples: updated.recent_samples,
     userTrades: updated.user_trades,
     previousVersion: updated.weights?.version ?? 0,
   });
@@ -97,55 +142,19 @@ export async function getOrBootstrapLearningState(
   const saved = await callAurumDb<{ weights: LearningWeightsState }>("save_learning", {
     version: calibrated.version,
     weights_json: calibrated.weights_json,
-    market_samples_count: updated.market_samples_count || samplesForModel.length,
+    market_samples_count: updated.market_samples_count,
     user_trades_count: updated.user_trades.length,
     metrics_summary: calibrated.metrics_summary,
   });
 
-  lastAutoSyncMs = Date.now();
+  lastCalibrationMs = Date.now();
   return {
     state: saved.weights ?? calibrated,
     storageMode: "supabase",
-    recentSamplesCount: updated.market_samples_count || samplesForModel.length,
+    recentSamplesCount: updated.market_samples_count,
     userTradesCount: updated.user_trades.length,
     recentUserTrades: updated.user_trades,
   };
-}
-
-/**
- * Recalibrates Layer 1 + Layer 2 weights after a user closes a manual MT5 trade,
- * or periodically when new completed market signals appear.
- */
-export async function recalibrateWithUserTrades(
-  extraSamples: MarketSignalSample[] = []
-): Promise<LearningWeightsState | null> {
-  if (!isSupabaseConfigured()) return null;
-
-  try {
-    if (extraSamples.length > 0 && Date.now() - lastAutoSyncMs > 10 * 60 * 1000) {
-      await callAurumDb("ingest_samples", { samples: extraSamples });
-      lastAutoSyncMs = Date.now();
-    }
-
-    const db = await callAurumDb<DbLearningResponse>("get_learning");
-    const calibrated = calibrateLearningModel({
-      marketSamples: db.recent_samples,
-      userTrades: db.user_trades,
-      previousVersion: db.weights?.version ?? 0,
-    });
-
-    const saved = await callAurumDb<{ weights: LearningWeightsState }>("save_learning", {
-      version: calibrated.version,
-      weights_json: calibrated.weights_json,
-      market_samples_count: db.market_samples_count,
-      user_trades_count: db.user_trades.length,
-      metrics_summary: calibrated.metrics_summary,
-    });
-
-    return saved.weights ?? calibrated;
-  } catch {
-    return null;
-  }
 }
 
 export async function harvestFreshMarketSamples(): Promise<MarketSignalSample[]> {

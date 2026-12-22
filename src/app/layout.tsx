@@ -15,13 +15,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AURUM QUANT V4 — Asisten Trading XAUUSD & MT5",
+  title: "AURUM — XAU/USD Chart & Trading",
   description:
-    "Asisten trading pribadi XAUUSD dengan mesin QUANT V4, rencana 1-entry 1-TP, pengawal SL+ otomatis, jurnal WIB harian, dan Self-Learning 2-lapis.",
+    "Chart candlestick XAU/USD real-time, panduan eksekusi MT5 harian, manajemen risiko otomatis, dan rekap performa trading.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B0D10",
+  themeColor: "#090B0E",
   width: "device-width",
   initialScale: 1,
 };
@@ -33,7 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id" className={`${inter.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="bg-[#0B0D10] text-[#E6EAF0] antialiased selection:bg-[#D4A853]/25 selection:text-[#F5D08A]">
+      <body className="bg-[#090B0E] text-[#E6EAF0] antialiased selection:bg-[#D4A853]/25 selection:text-[#F5D08A]">
         {children}
       </body>
     </html>

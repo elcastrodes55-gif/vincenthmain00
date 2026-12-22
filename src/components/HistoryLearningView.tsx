@@ -1,54 +1,110 @@
 "use client";
 
+import Link from "next/link";
 import {
-  Activity,
+  ArrowRight,
   Award,
-  Brain,
   Calendar,
   ChevronDown,
   ChevronUp,
-  RefreshCw,
+  Clock,
+  Layers,
   TrendingUp,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppNavBar from "./AppNavBar";
-import { createDefaultLearningState } from "@/lib/learningEngine";
 import { loadLocalPlans, loadLocalSessions } from "@/lib/localFallbackStore";
-import { formatIdr, formatUsc } from "@/lib/lotSizing";
+import { formatIdr, formatNativeAmount, formatUsc } from "@/lib/lotSizing";
 import type {
   DailySessionRecord,
-  LearningWeightsState,
+  LiveQuote,
+  PersonalBucketStat,
   StoredTradePlan,
 } from "@/lib/types";
 import { formatWibDateLabel, formatWibDateTime } from "@/lib/wibTime";
 
-const FEATURE_LABELS: { key: keyof LearningWeightsState["weights_json"]["logistic"]; label: string }[] = [
-  { key: "htfAligned", label: "Searah Tren Besar (4H/1D)" },
-  { key: "hasSweepOrFvg", label: "Liquidity Sweep / FVG" },
-  { key: "adxStrength", label: "Kekuatan Tren (ADX)" },
-  { key: "srClearance", label: "Ruang Bebas S/R" },
-  { key: "sessionType", label: "Sesi Likuiditas (London/NY)" },
-  { key: "rsiZone", label: "Zona Momentum RSI" },
-  { key: "dxyAligned", label: "Korelasi Makro DXY" },
-  { key: "setupType", label: "Tipe Pullback vs BOS" },
-];
+interface PerformanceSummary {
+  personalWinRatePct: number;
+  marketWinRatePct: number;
+  bestSession: string | null;
+  bestTimeframe: string | null;
+  totalEvaluatedTrades: number;
+  accuracyTrend: { step: number; winRate: number }[];
+  bySession: Record<string, PersonalBucketStat>;
+  byTimeframe: Record<string, PersonalBucketStat>;
+}
+
+const SESSION_NAME_ID: Record<string, string> = {
+  ASIA: "Asia",
+  LONDON: "London",
+  OVERLAP: "London–NY",
+  NEW_YORK: "New York",
+  ROLLOVER: "Rollover",
+};
+
+function formatStatusBadge(status: DailySessionRecord["status"]) {
+  if (status === "LOCKED_TARGET") {
+    return {
+      label: "Target Tercapai",
+      cls: "border-[#10B981]/30 bg-[#10B981]/10 text-[#34D399]",
+    };
+  }
+  if (status === "LOCKED_LOSS") {
+    return {
+      label: "Batas Rugi",
+      cls: "border-[#EF4444]/30 bg-[#EF4444]/10 text-[#F87171]",
+    };
+  }
+  if (status === "PAUSED" || status === "CLOSED_MANUAL") {
+    return {
+      label: "Dijeda",
+      cls: "border-[#2A3342] bg-[#151A22] text-[#94A3B8]",
+    };
+  }
+  return {
+    label: "Aktif",
+    cls: "border-[#D4A853]/30 bg-[#D4A853]/10 text-[#F5D08A]",
+  };
+}
+
+function formatPlanStatusLabel(status: StoredTradePlan["status"]): {
+  label: string;
+  cls: string;
+} {
+  switch (status) {
+    case "HIT_TP":
+      return { label: "Hit TP", cls: "text-[#34D399]" };
+    case "HIT_SL_PLUS":
+      return { label: "Hit SL+", cls: "text-[#D4A853]" };
+    case "HIT_SL":
+      return { label: "Hit SL", cls: "text-[#F87171]" };
+    case "CLOSED_MANUAL":
+      return { label: "Tutup Manual", cls: "text-[#CBD5E1]" };
+    case "SKIPPED":
+      return { label: "Dilewati", cls: "text-[#64748B]" };
+    case "EXECUTING":
+      return { label: "Sedang Jalan", cls: "text-[#D4A853]" };
+    default:
+      return { label: "Menunggu", cls: "text-[#8F9AA9]" };
+  }
+}
 
 export default function HistoryLearningView() {
   const [sessions, setSessions] = useState<DailySessionRecord[]>([]);
   const [plans, setPlans] = useState<StoredTradePlan[]>([]);
-  const [learning, setLearning] = useState<LearningWeightsState>(createDefaultLearningState());
-  const [storageMode, setStorageMode] = useState<"supabase" | "local">("supabase");
+  const [perf, setPerf] = useState<PerformanceSummary | null>(null);
+  const [livePrice, setLivePrice] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [recalibrating, setRecalibrating] = useState<boolean>(false);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [filterMode, setFilterMode] = useState<"ALL" | "REAL" | "DEMO">("ALL");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [histRes, learnRes] = await Promise.all([
+      const [histRes, perfRes, quoteRes] = await Promise.all([
         fetch("/api/history", { cache: "no-store" }),
         fetch("/api/learning", { cache: "no-store" }),
+        fetch("/api/quote?tf=15m&bar=0", { cache: "no-store" }).catch(() => null),
       ]);
 
       const histJson = (await histRes.json()) as {
@@ -56,10 +112,8 @@ export default function HistoryLearningView() {
         sessions?: DailySessionRecord[];
         plans?: StoredTradePlan[];
       };
-      const mode = histJson.storageMode ?? "local";
-      setStorageMode(mode);
 
-      if (mode === "supabase") {
+      if (histJson.storageMode === "supabase") {
         setSessions(histJson.sessions ?? []);
         setPlans(histJson.plans ?? []);
       } else {
@@ -67,12 +121,16 @@ export default function HistoryLearningView() {
         setPlans(loadLocalPlans());
       }
 
-      if (learnRes.ok) {
-        const lJson = (await learnRes.json()) as { state?: LearningWeightsState };
-        if (lJson.state) setLearning(lJson.state);
+      if (perfRes.ok) {
+        const pJson = (await perfRes.json()) as { summary?: PerformanceSummary };
+        if (pJson.summary) setPerf(pJson.summary);
+      }
+
+      if (quoteRes && quoteRes.ok) {
+        const qJson = (await quoteRes.json()) as { quote?: LiveQuote };
+        if (qJson.quote?.price) setLivePrice(qJson.quote.price);
       }
     } catch {
-      setStorageMode("local");
       setSessions(loadLocalSessions());
       setPlans(loadLocalPlans());
     } finally {
@@ -84,491 +142,542 @@ export default function HistoryLearningView() {
     loadAll();
   }, [loadAll]);
 
-  const handleRecalibrate = async () => {
-    setRecalibrating(true);
-    setStatusMsg(null);
-    try {
-      const res = await fetch("/api/learning", { method: "POST" });
-      if (res.status === 401) {
-        setStatusMsg("Masukkan PIN pemilik di halaman Mulai Trading terlebih dahulu.");
-        return;
-      }
-      const data = (await res.json()) as { state?: LearningWeightsState; error?: string };
-      if (!res.ok || !data.state) throw new Error(data.error ?? "Gagal kalibrasi");
-      setLearning(data.state);
-      setStatusMsg(
-        `Model berhasil dikalibrasi ulang (Versi v${data.state.version} · ${data.state.market_samples_count} sampel pasar).`
-      );
-    } catch (e) {
-      setStatusMsg(e instanceof Error ? e.message : "Gagal kalibrasi ulang");
-    } finally {
-      setRecalibrating(false);
-    }
-  };
+  // Separate Real-Money sessions (USC / IDR) strictly from Demo USD sessions
+  const { realStats, demoStats } = useMemo(() => {
+    const realSessions = sessions.filter((s) => s.account_mode !== "DEMO_USD");
+    const demoSessions = sessions.filter((s) => s.account_mode === "DEMO_USD");
 
-  // Aggregate lifetime stats
-  const totals = useMemo(() => {
-    const totalDays = sessions.length;
-    const totalPlans = sessions.reduce((s, d) => s + Number(d.total_plans_generated || 0), 0);
-    const totalExec = sessions.reduce((s, d) => s + Number(d.total_executed || 0), 0);
-    const totalTp = sessions.reduce((s, d) => s + Number(d.count_tp || 0), 0);
-    const totalSlPlus = sessions.reduce((s, d) => s + Number(d.count_sl_plus || 0), 0);
-    const totalSl = sessions.reduce((s, d) => s + Number(d.count_sl || 0), 0);
-    const netIdr = sessions.reduce((s, d) => s + Number(d.net_pnl_idr || 0), 0);
-    const netUsc = sessions.reduce((s, d) => s + Number(d.net_pnl_usc || 0), 0);
-    const closedCount = totalTp + totalSlPlus + totalSl;
-    const winRate =
-      closedCount > 0 ? Math.round(((totalTp + totalSlPlus) / closedCount) * 1000) / 10 : 0;
-
-    // Cumulative equity curve across WIB days (chronological)
-    const chrono = [...sessions].reverse();
-    let cum = 0;
-    const equityPoints = chrono.map((d) => {
-      cum += Number(d.net_pnl_idr || 0);
-      return { date: d.session_date_wib, value: cum };
-    });
+    const summarize = (list: DailySessionRecord[]) => {
+      const days = list.length;
+      const totalPlans = list.reduce((s, d) => s + Number(d.total_plans_generated || 0), 0);
+      const totalTp = list.reduce((s, d) => s + Number(d.count_tp || 0), 0);
+      const totalSlPlus = list.reduce((s, d) => s + Number(d.count_sl_plus || 0), 0);
+      const totalSl = list.reduce((s, d) => s + Number(d.count_sl || 0), 0);
+      const closed = totalTp + totalSlPlus + totalSl;
+      const winRate = closed > 0 ? Math.round(((totalTp + totalSlPlus) / closed) * 100) : null;
+      const netIdr = list.reduce((s, d) => s + Number(d.net_pnl_idr || 0), 0);
+      const netUsc = list.reduce((s, d) => s + Number(d.net_pnl_usc || 0), 0);
+      return { days, totalPlans, totalTp, totalSlPlus, totalSl, closed, winRate, netIdr, netUsc };
+    };
 
     return {
-      totalDays,
-      totalPlans,
-      totalExec,
-      totalTp,
-      totalSlPlus,
-      totalSl,
-      netIdr,
-      netUsc,
-      winRate,
-      equityPoints,
+      realStats: summarize(realSessions),
+      demoStats: summarize(demoSessions),
     };
   }, [sessions]);
 
-  const plansByDate = useMemo(() => {
+  const filteredSessions = useMemo(() => {
+    if (filterMode === "REAL") return sessions.filter((s) => s.account_mode !== "DEMO_USD");
+    if (filterMode === "DEMO") return sessions.filter((s) => s.account_mode === "DEMO_USD");
+    return sessions;
+  }, [sessions, filterMode]);
+
+  const plansBySessionId = useMemo(() => {
     const map = new Map<string, StoredTradePlan[]>();
     for (const p of plans) {
-      const list = map.get(p.session_date_wib) ?? [];
+      const list = map.get(p.session_id) ?? [];
       list.push(p);
-      map.set(p.session_date_wib, list);
+      map.set(p.session_id, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.plan_number - b.plan_number);
     }
     return map;
   }, [plans]);
 
-  // Build compact SVG polyline for accuracy trend
-  const trendPolyline = useMemo(() => {
-    const pts = learning.metrics_summary?.accuracyTrend ?? [];
+  // Clean SVG sparkline for accuracy trend
+  const trendSvg = useMemo(() => {
+    const pts = perf?.accuracyTrend ?? [];
     if (pts.length < 2) return null;
-    const W = 320;
-    const H = 76;
-    const vals = pts.map((p) => p.winRate);
-    const minV = Math.min(30, ...vals);
-    const maxV = Math.max(85, ...vals);
+    const W = 400;
+    const H = 64;
+    const minV = Math.max(0, Math.min(...pts.map((p) => p.winRate)) - 8);
+    const maxV = Math.min(100, Math.max(...pts.map((p) => p.winRate)) + 8);
     const span = Math.max(10, maxV - minV);
-    return pts
+    const points = pts
       .map((p, i) => {
         const x = (i / (pts.length - 1)) * W;
-        const y = H - ((p.winRate - minV) / span) * (H - 14) - 7;
+        const y = H - ((p.winRate - minV) / span) * (H - 12) - 6;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(" ");
-  }, [learning.metrics_summary]);
+    const latest = pts[pts.length - 1]?.winRate ?? 0;
+    const first = pts[0]?.winRate ?? 0;
+    return { points, latest, rising: latest >= first };
+  }, [perf]);
 
-  const logistic = learning.weights_json?.logistic;
-  const metrics = learning.metrics_summary;
+  const combinedClosed = realStats.closed + demoStats.closed;
+  const combinedWinRate =
+    combinedClosed > 0
+      ? Math.round(
+          ((realStats.totalTp +
+            realStats.totalSlPlus +
+            demoStats.totalTp +
+            demoStats.totalSlPlus) /
+            combinedClosed) *
+            100
+        )
+      : null;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#0B0D10] pb-[76px] text-[#E6EAF0] md:pb-8">
-      <AppNavBar />
+    <div className="flex min-h-[100dvh] flex-col bg-[#090B0E] pb-20 text-[#E6EAF0] md:pb-10">
+      <AppNavBar
+        livePrice={livePrice}
+        streamLive={livePrice !== null}
+        rightSlot={
+          <Link
+            href="/trade"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#D4A853] px-3 py-1.5 text-xs font-semibold text-[#090B0E] transition-colors hover:bg-[#E5BA64]"
+          >
+            <span>Trading</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-3 pt-4 sm:px-4">
-        {/* Header Row */}
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-3 pt-6 sm:px-5">
+        {/* Page Heading */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#D4A853]">
-              JURNAL WIB & SELF-LEARNING QUANT V4
-            </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">
-              Riwayat & Perkembangan Belajar Bot
+            <h1 className="text-xl font-semibold tracking-tight text-[#F8FAFC] sm:text-2xl">
+              Riwayat & Performa
             </h1>
+            <p className="mt-1 text-xs text-[#8F9AA9]">
+              Rekap hasil trading harian (WIB) dan ringkasan akurasi.
+            </p>
           </div>
-          <span className="rounded border border-[#1E242E] bg-[#101318] px-2.5 py-1 font-mono text-[11px] text-[#8F9AA9]">
-            Penyimpanan: {storageMode === "supabase" ? "Supabase Cloud" : "Lokal"}
-          </span>
         </div>
 
-        {/* === SECTION 1: SELF-LEARNING PROGRESS DASHBOARD === */}
-        <section
-          data-testid="self-learning-dashboard"
-          className="rounded-lg border border-[#1E242E] bg-[#101318] p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E242E] pb-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-md border border-[#D4A853]/40 bg-[#D4A853]/10 text-[#D4A853]">
-                <Brain className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-[#E6EAF0]">
-                  Mesin Self-Learning 2-Lapis (Online Logistic + Kalibrasi MT5)
-                </h2>
-                <p className="text-xs text-[#8F9AA9]">
-                  Model v{learning.version} · Kalibrasi terakhir:{" "}
-                  {formatWibDateTime(learning.last_calibrated_at_wib)}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={recalibrating}
-              onClick={handleRecalibrate}
-              data-testid="recalibrate-btn"
-              className="flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#2A3342] bg-[#151A22] px-3.5 text-xs font-semibold text-[#E6EAF0] hover:border-[#D4A853]/60 hover:text-[#F5D08A] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${recalibrating ? "animate-spin" : ""}`} />
-              <span>{recalibrating ? "Mengkalibrasi..." : "Kalibrasi Ulang"}</span>
-            </button>
+        {/* === 1. REAL-MONEY SUMMARY CARDS (Strictly excludes Demo USD!) === */}
+        <section aria-label="Ringkasan akun asli" data-testid="real-money-summary">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="text-xs font-medium text-[#94A3B8]">
+              Akumulasi Akun Asli (USC & IDR)
+            </span>
+            {demoStats.days > 0 && (
+              <span className="text-[11px] text-[#64748B]">
+                Akun Demo tidak digabungkan ke nominal ini
+              </span>
+            )}
           </div>
 
-          {statusMsg && (
-            <div className="mt-3 rounded border border-[#D4A853]/40 bg-[#D4A853]/10 px-3 py-2 text-xs text-[#F5D08A]">
-              {statusMsg}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-[#1C222C] bg-[#101318] p-4">
+              <div className="text-[11px] text-[#64748B]">Hasil Bersih Asli</div>
+              <div
+                className={`mt-1.5 font-mono text-lg font-bold tabular-nums sm:text-xl ${
+                  realStats.netIdr >= 0 ? "text-[#34D399]" : "text-[#F87171]"
+                }`}
+              >
+                {formatIdr(realStats.netIdr, true)}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-[#64748B] tabular-nums">
+                {formatUsc(realStats.netUsc, true)}
+              </div>
             </div>
+
+            <div className="rounded-xl border border-[#1C222C] bg-[#101318] p-4">
+              <div className="text-[11px] text-[#64748B]">Win Rate</div>
+              <div className="mt-1.5 font-mono text-lg font-bold text-[#F8FAFC] tabular-nums sm:text-xl">
+                {combinedWinRate !== null
+                  ? `${combinedWinRate}%`
+                  : perf && perf.marketWinRatePct > 0
+                    ? `${perf.marketWinRatePct.toFixed(0)}%`
+                    : "—"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#64748B]">
+                {combinedClosed > 0
+                  ? `${combinedClosed} posisi selesai`
+                  : "Referensi historis"}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#1C222C] bg-[#101318] p-4">
+              <div className="text-[11px] text-[#64748B]">Sesi Terbaik</div>
+              <div className="mt-1.5 text-lg font-semibold text-[#E7C374] sm:text-xl">
+                {perf?.bestSession
+                  ? (SESSION_NAME_ID[perf.bestSession] ?? perf.bestSession)
+                  : "—"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#64748B]">
+                Akurasi tertinggi
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#1C222C] bg-[#101318] p-4">
+              <div className="text-[11px] text-[#64748B]">Timeframe Terbaik</div>
+              <div className="mt-1.5 font-mono text-lg font-semibold text-[#F8FAFC] sm:text-xl">
+                {perf?.bestTimeframe ?? "—"}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#64748B]">
+                Paling konsisten
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* === 2. SEPARATE DEMO USD PRACTICE SUMMARY (Only shown when Demo sessions exist) === */}
+        {demoStats.days > 0 && (
+          <section
+            data-testid="demo-performance-card"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-500/20 bg-sky-500/[0.04] px-4 py-3.5"
+          >
+            <div className="flex items-center gap-3">
+              <span className="rounded-md border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                DEMO USD
+              </span>
+              <div>
+                <div className="text-xs font-medium text-[#E6EAF0]">
+                  Ringkasan Latihan Demo ({demoStats.days} hari · {demoStats.totalPlans} rencana)
+                </div>
+                <div className="text-[11px] text-[#8F9AA9]">
+                  Hanya mencatat performa eksekusi — nominal uang tidak masuk ke akumulasi saldo asli.
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
+              <span>
+                Win Rate{" "}
+                <strong className="text-[#F8FAFC]">
+                  {demoStats.winRate !== null ? `${demoStats.winRate}%` : "—"}
+                </strong>
+              </span>
+              <span>
+                TP <strong className="text-[#34D399]">{demoStats.totalTp}</strong>
+              </span>
+              <span>
+                SL+ <strong className="text-[#D4A853]">{demoStats.totalSlPlus}</strong>
+              </span>
+              <span>
+                SL <strong className="text-[#F87171]">{demoStats.totalSl}</strong>
+              </span>
+            </div>
+          </section>
+        )}
+
+        {/* === 3. CLEAN TRADER INSIGHTS (Accuracy Trend + Session / Timeframe Breakdown) === */}
+        <section
+          aria-label="Perkembangan akurasi"
+          data-testid="performance-insights"
+          className="rounded-2xl border border-[#1C222C] bg-[#101318] p-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-[#D4A853]" />
+              <h2 className="text-sm font-semibold text-[#F8FAFC]">
+                Perkembangan Akurasi
+              </h2>
+            </div>
+            {trendSvg && (
+              <span className="font-mono text-xs font-semibold text-[#34D399] tabular-nums">
+                Terkini {trendSvg.latest.toFixed(0)}%
+              </span>
+            )}
+          </div>
+
+          {trendSvg ? (
+            <div className="mt-4 rounded-xl border border-[#1E242E] bg-[#090B0E] p-3.5">
+              <svg viewBox="0 0 400 64" className="h-16 w-full overflow-visible">
+                <polyline
+                  fill="none"
+                  stroke={trendSvg.rising ? "#10B981" : "#D4A853"}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={trendSvg.points}
+                />
+              </svg>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-[#64748B]">
+              Grafik perkembangan akurasi akan muncul otomatis setelah beberapa transaksi selesai dicatat.
+            </p>
           )}
 
-          {/* 4 Key Learning Metrics */}
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-3.5">
-              <div className="text-[10px] font-mono uppercase text-[#5C6777]">
-                Sampel Pasar Dipelajari
-              </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#E6EAF0] tabular-nums">
-                {learning.market_samples_count}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8F9AA9]">
-                Buffer rolling maks 2.000
-              </div>
-            </div>
-
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-3.5">
-              <div className="text-[10px] font-mono uppercase text-[#5C6777]">
-                Eksekusi MT5 Pribadi
-              </div>
-              <div className="mt-1 font-mono text-2xl font-bold text-[#D4A853] tabular-nums">
-                {learning.user_trades_count}
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8F9AA9]">
-                Avg slippage ${Number(metrics?.avgSlippageUsd ?? 0).toFixed(2)}
-              </div>
-            </div>
-
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-3.5">
-              <div className="text-[10px] font-mono uppercase text-[#5C6777]">
-                Sesi & TF Terkuat
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-base font-bold text-[#34D399]">
-                <Award className="h-4 w-4 shrink-0" />
-                <span>{metrics?.bestSession ?? "LONDON"}</span>
-                <span className="text-[#8F9AA9]">·</span>
-                <span>{metrics?.bestTimeframe ?? "15m"}</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8F9AA9]">
-                Bayesian shrinkage aktif
-              </div>
-            </div>
-
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-3.5">
-              <div className="text-[10px] font-mono uppercase text-[#5C6777]">
-                Win Rate Pasar / Pribadi
-              </div>
-              <div className="mt-1 font-mono text-xl font-bold text-[#E6EAF0] tabular-nums">
-                {metrics?.marketWinRatePct?.toFixed(1) ?? "0.0"}%{" "}
-                <span className="text-xs font-normal text-[#5C6777]">/</span>{" "}
-                <span className="text-[#34D399]">
-                  {learning.user_trades_count > 0
-                    ? `${metrics?.personalWinRatePct?.toFixed(1)}%`
-                    : "—"}
-                </span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#8F9AA9]">
-                Brier score: {metrics?.brierScore?.toFixed(3) ?? "0.250"}
-              </div>
-            </div>
-          </div>
-
-          {/* Accuracy Trend + Feature Weights */}
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-4">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#CBD5E1]">Tren Akurasi Walk-Forward</span>
-                <span className="font-mono text-[10px] text-[#5C6777]">Rolling 20 sampel</span>
-              </div>
-              {trendPolyline ? (
-                <svg
-                  viewBox="0 0 320 76"
-                  className="mt-3 h-20 w-full overflow-visible"
-                  role="img"
-                  aria-label="Grafik tren akurasi bot"
-                >
-                  <line
-                    x1="0"
-                    y1="45"
-                    x2="320"
-                    y2="45"
-                    stroke="#1E242E"
-                    strokeDasharray="3 3"
-                  />
-                  <polyline
-                    fill="none"
-                    stroke="#D4A853"
-                    strokeWidth="2"
-                    points={trendPolyline}
-                  />
-                </svg>
-              ) : (
-                <div className="mt-4 text-xs text-[#5C6777]">
-                  Klik &ldquo;Kalibrasi Ulang&rdquo; untuk memuat kurva akurasi dari sampel pasar terbaru.
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-md border border-[#1E242E] bg-[#0B0D10] p-4">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#CBD5E1]">Bobot Fitur Aktif (L2 Regularized)</span>
-                <span className="font-mono text-[10px] text-[#5C6777]">Otomatis adaptif</span>
-              </div>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {FEATURE_LABELS.map(({ key, label }) => {
-                  const val = logistic ? Number(logistic[key] ?? 0) : 0;
-                  const pct = Math.min(100, Math.max(8, ((val + 0.8) / 1.8) * 100));
-                  return (
-                    <div key={key} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="truncate text-[#8F9AA9]">{label}</span>
-                        <span className="font-mono text-[#E6EAF0] tabular-nums">
-                          {val >= 0 ? "+" : ""}
-                          {val.toFixed(2)}
-                        </span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[#1E242E]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: val >= 0 ? "#10B981" : "#EF4444",
-                          }}
-                        />
-                      </div>
+          {/* Session & Timeframe Breakdown (only shown when user has personal trades) */}
+          {perf &&
+            (Object.keys(perf.bySession).length > 0 ||
+              Object.keys(perf.byTimeframe).length > 0) && (
+              <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#1C222C] pt-4 sm:grid-cols-2">
+                {Object.keys(perf.bySession).length > 0 && (
+                  <div>
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#8F9AA9]">
+                      <Clock className="h-3.5 w-3.5 text-[#64748B]" />
+                      <span>Performa per Sesi</span>
                     </div>
-                  );
-                })}
+                    <div className="space-y-1.5">
+                      {Object.entries(perf.bySession).map(([sessKey, stat]) => {
+                        const wr =
+                          stat.total > 0 ? Math.round((stat.wins / stat.total) * 100) : 0;
+                        return (
+                          <div
+                            key={sessKey}
+                            className="flex items-center justify-between rounded-lg border border-[#1E242E] bg-[#090B0E] px-3 py-2 text-xs"
+                          >
+                            <span className="text-[#CBD5E1]">
+                              {SESSION_NAME_ID[sessKey] ?? sessKey}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              <strong className={wr >= 50 ? "text-[#34D399]" : "text-[#F87171]"}>
+                                {wr}%
+                              </strong>
+                              <span className="ml-2 text-[#64748B]">({stat.total})</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {Object.keys(perf.byTimeframe).length > 0 && (
+                  <div>
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#8F9AA9]">
+                      <Layers className="h-3.5 w-3.5 text-[#64748B]" />
+                      <span>Performa per Timeframe</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {Object.entries(perf.byTimeframe).map(([tfKey, stat]) => {
+                        const wr =
+                          stat.total > 0 ? Math.round((stat.wins / stat.total) * 100) : 0;
+                        return (
+                          <div
+                            key={tfKey}
+                            className="flex items-center justify-between rounded-lg border border-[#1E242E] bg-[#090B0E] px-3 py-2 text-xs"
+                          >
+                            <span className="font-mono font-medium text-[#D4A853]">{tfKey}</span>
+                            <span className="font-mono tabular-nums">
+                              <strong className={wr >= 50 ? "text-[#34D399]" : "text-[#F87171]"}>
+                                {wr}%
+                              </strong>
+                              <span className="ml-2 text-[#64748B]">({stat.total})</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          </div>
+            )}
         </section>
 
-        {/* === SECTION 2: CAPITAL GROWTH & LIFETIME TOTALS === */}
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-lg border border-[#1E242E] bg-[#101318] p-4">
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#5C6777]">
-              <TrendingUp className="h-3.5 w-3.5 text-[#D4A853]" />
-              <span>Akumulasi PnL</span>
+        {/* === 4. DAILY WIB RECAP LIST === */}
+        <section aria-label="Rekap harian WIB" data-testid="daily-history-list">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-[#D4A853]" />
+              <h2 className="text-sm font-semibold text-[#F8FAFC]">Rekap Harian (WIB)</h2>
             </div>
-            <div
-              className={`mt-1.5 font-mono text-xl font-bold tabular-nums ${
-                totals.netIdr >= 0 ? "text-[#34D399]" : "text-[#F87171]"
-              }`}
-            >
-              {formatIdr(totals.netIdr, true)}
-            </div>
-            <div className="font-mono text-xs text-[#8F9AA9] tabular-nums">
-              {formatUsc(totals.netUsc, true)}
-            </div>
-          </div>
 
-          <div className="rounded-lg border border-[#1E242E] bg-[#101318] p-4">
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#5C6777]">
-              <Calendar className="h-3.5 w-3.5 text-[#D4A853]" />
-              <span>Hari Trading WIB</span>
-            </div>
-            <div className="mt-1.5 font-mono text-xl font-bold text-[#E6EAF0] tabular-nums">
-              {totals.totalDays} hari
-            </div>
-            <div className="text-xs text-[#8F9AA9]">
-              Total {totals.totalPlans} rencana dibuat
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-[#1E242E] bg-[#101318] p-4">
-            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#5C6777]">
-              <Activity className="h-3.5 w-3.5 text-[#10B981]" />
-              <span>Win + SL+ Rate</span>
-            </div>
-            <div className="mt-1.5 font-mono text-xl font-bold text-[#34D399] tabular-nums">
-              {totals.winRate.toFixed(1)}%
-            </div>
-            <div className="text-xs text-[#8F9AA9]">
-              {totals.totalExec} eksekusi MT5
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-[#1E242E] bg-[#101318] p-4">
-            <div className="text-[10px] font-mono uppercase text-[#5C6777]">
-              Distribusi Hasil
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-2 font-mono text-base font-bold tabular-nums">
-              <span className="text-[#34D399]">{totals.totalTp} TP</span>
-              <span className="text-[#D4A853]">{totals.totalSlPlus} SL+</span>
-              <span className="text-[#F87171]">{totals.totalSl} SL</span>
-            </div>
-            <div className="text-xs text-[#8F9AA9]">Semua hari tercatat</div>
-          </div>
-        </section>
-
-        {/* === SECTION 3: DAILY WIB RECAP LIST (Expandable) === */}
-        <section
-          data-testid="daily-history-list"
-          className="rounded-lg border border-[#1E242E] bg-[#101318]"
-        >
-          <div className="border-b border-[#1E242E] px-4 py-3.5">
-            <h2 className="text-sm font-semibold text-[#E6EAF0]">
-              Rekap Harian per Tanggal WIB
-            </h2>
-            <p className="mt-0.5 text-xs text-[#8F9AA9]">
-              Ketuk setiap tanggal untuk melihat rincian Rencana #1, #2, #3... di hari tersebut.
-            </p>
+            {sessions.length > 0 && (
+              <div className="flex items-center gap-1 rounded-lg border border-[#1E242E] bg-[#101318] p-0.5 text-[11px]">
+                {(
+                  [
+                    ["ALL", "Semua"],
+                    ["REAL", "Akun Asli"],
+                    ["DEMO", "Demo"],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setFilterMode(val)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      filterMode === val
+                        ? "bg-[#1A212D] text-[#F5D08A]"
+                        : "text-[#8F9AA9] hover:text-[#E6EAF0]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {loading ? (
-            <div className="space-y-2 p-4">
-              <div className="h-16 animate-pulse rounded bg-[#151A22]" />
-              <div className="h-16 animate-pulse rounded bg-[#151A22]" />
+            <div className="rounded-2xl border border-[#1C222C] bg-[#101318] p-8 text-center text-xs text-[#64748B]">
+              Memuat riwayat trading...
             </div>
-          ) : sessions.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-[#8F9AA9]">
-              Belum ada sesi trading yang tercatat. Mulai sesi pertamamu di menu{" "}
-              <strong className="text-[#E6EAF0]">Mulai Trading</strong>.
+          ) : filteredSessions.length === 0 ? (
+            <div className="rounded-2xl border border-[#1C222C] bg-[#101318] p-10 text-center">
+              <Award className="mx-auto h-7 w-7 text-[#5C6777]" />
+              <h3 className="mt-3 text-sm font-semibold text-[#E6EAF0]">
+                Belum ada riwayat trading
+              </h3>
+              <p className="mx-auto mt-1 max-w-sm text-xs text-[#8F9AA9]">
+                Mulai sesi harian di menu Trading untuk mencatat rencana dan hasil eksekusi MT5 Anda secara otomatis.
+              </p>
+              <Link
+                href="/trade"
+                className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#D4A853] px-4 text-xs font-semibold text-[#090B0E] transition-colors hover:bg-[#E5BA64]"
+              >
+                <span>Buka Menu Trading</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           ) : (
-            <div className="divide-y divide-[#1E242E]">
-              {sessions.map((day) => {
-                const isOpen = expandedDate === day.session_date_wib;
-                const dayPlans = plansByDate.get(day.session_date_wib) ?? [];
-                const statusBadge =
-                  day.status === "LOCKED_TARGET"
-                    ? { text: "TARGET TERCAPAI", cls: "bg-[#10B981]/15 text-[#34D399]" }
-                    : day.status === "LOCKED_LOSS"
-                      ? { text: "BATAS RUGI", cls: "bg-[#EF4444]/15 text-[#FCA5A5]" }
-                      : day.status === "ACTIVE"
-                        ? { text: "AKTIF", cls: "bg-[#D4A853]/15 text-[#F5D08A]" }
-                        : { text: "SELESAI", cls: "bg-[#19202B] text-[#8F9AA9]" };
+            <div className="space-y-2.5">
+              {filteredSessions.map((s) => {
+                const isDemo = s.account_mode === "DEMO_USD";
+                const expanded = expandedDate === s.id;
+                const badge = formatStatusBadge(s.status);
+                const dayPlans = plansBySessionId.get(s.id) ?? [];
 
                 return (
-                  <div key={day.id}>
+                  <div
+                    key={s.id}
+                    className="overflow-hidden rounded-xl border border-[#1C222C] bg-[#101318]"
+                  >
                     <button
                       type="button"
-                      onClick={() =>
-                        setExpandedDate(isOpen ? null : day.session_date_wib)
-                      }
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#151A22]"
+                      onClick={() => setExpandedDate(expanded ? null : s.id)}
+                      className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#141922]"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[#E6EAF0]">
-                            {formatWibDateLabel(day.session_date_wib)}
+                          <span className="text-sm font-semibold text-[#F8FAFC]">
+                            {formatWibDateLabel(s.session_date_wib)}
                           </span>
                           <span
-                            className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-semibold ${statusBadge.cls}`}
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                              isDemo
+                                ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                                : "border-[#232B38] bg-[#090B0E] text-[#8F9AA9]"
+                            }`}
                           >
-                            {statusBadge.text}
+                            {isDemo ? "DEMO USD" : s.account_mode}
+                          </span>
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[10px] font-medium ${badge.cls}`}
+                          >
+                            {badge.label}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-xs text-[#8F9AA9] tabular-nums">
-                          <span>{day.total_plans_generated} rencana</span>
-                          <span>· {day.total_executed} masuk</span>
-                          <span>· {day.total_skipped} skip</span>
+                        <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#8F9AA9] tabular-nums">
+                          <span>Rencana: {s.total_plans_generated}</span>
                           <span>
-                            · TP {day.count_tp} / SL+ {day.count_sl_plus} / SL {day.count_sl}
+                            TP <strong className="text-[#34D399]">{s.count_tp}</strong>
+                          </span>
+                          <span>
+                            SL+ <strong className="text-[#D4A853]">{s.count_sl_plus}</strong>
+                          </span>
+                          <span>
+                            SL <strong className="text-[#F87171]">{s.count_sl}</strong>
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-3">
+                      <div className="flex items-center gap-3">
                         <div className="text-right font-mono tabular-nums">
-                          <div
-                            className={`text-sm font-bold ${
-                              Number(day.net_pnl_idr) >= 0
-                                ? "text-[#34D399]"
-                                : "text-[#F87171]"
-                            }`}
-                          >
-                            {formatIdr(Number(day.net_pnl_idr), true)}
-                          </div>
-                          <div className="text-[11px] text-[#8F9AA9]">
-                            {formatUsc(Number(day.net_pnl_usc), true)}
-                          </div>
+                          {isDemo ? (
+                            <>
+                              <div className="text-xs font-semibold text-sky-300">
+                                Data Latihan
+                              </div>
+                              <div className="text-[10px] text-[#64748B]">
+                                Tidak masuk saldo asli
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div
+                                className={`text-sm font-bold ${
+                                  Number(s.net_pnl_idr) >= 0
+                                    ? "text-[#34D399]"
+                                    : "text-[#F87171]"
+                                }`}
+                              >
+                                {formatNativeAmount(
+                                  s.account_mode,
+                                  {
+                                    idr: Number(s.net_pnl_idr),
+                                    usc: Number(s.net_pnl_usc),
+                                  },
+                                  true
+                                )}
+                              </div>
+                              {s.account_mode === "USC" && (
+                                <div className="text-[10px] text-[#64748B]">
+                                  ≈ {formatIdr(Number(s.net_pnl_idr), true)}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
-                        {isOpen ? (
-                          <ChevronUp className="h-4 w-4 text-[#8F9AA9]" />
+                        {expanded ? (
+                          <ChevronUp className="h-4 w-4 text-[#64748B]" />
                         ) : (
-                          <ChevronDown className="h-4 w-4 text-[#8F9AA9]" />
+                          <ChevronDown className="h-4 w-4 text-[#64748B]" />
                         )}
                       </div>
                     </button>
 
-                    {isOpen && (
-                      <div className="border-t border-[#1E242E] bg-[#0B0D10] px-4 py-3">
+                    {expanded && (
+                      <div className="border-t border-[#1C222C] bg-[#090B0E] px-4 py-3">
                         {dayPlans.length === 0 ? (
-                          <div className="text-xs text-[#5C6777]">
-                            Belum ada rencana yang dibuat pada tanggal ini.
+                          <div className="py-2 text-center text-xs text-[#64748B]">
+                            Belum ada rencana tercatat pada hari ini.
                           </div>
                         ) : (
-                          <div className="divide-y divide-[#1E242E]">
-                            {dayPlans.map((p) => (
-                              <div
-                                key={p.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
-                              >
-                                <div>
-                                  <div className="flex items-center gap-2 font-mono">
-                                    <span className="font-bold text-[#D4A853]">
-                                      Rencana #{p.plan_number}
-                                    </span>
-                                    <span
-                                      className={
-                                        p.action === "BUY"
-                                          ? "font-bold text-[#34D399]"
-                                          : "font-bold text-[#F87171]"
-                                      }
-                                    >
-                                      {p.action}
-                                    </span>
-                                    <span className="text-[#8F9AA9]">
-                                      {p.timeframe} · {Number(p.lot_size).toFixed(2)} lot · Grade {p.grade}
-                                    </span>
-                                  </div>
-                                  <div className="mt-0.5 font-mono text-[11px] text-[#5C6777] tabular-nums">
-                                    Entry {Number(p.actual_mt5_entry ?? p.signal_entry).toFixed(2)} · SL{" "}
-                                    {Number(p.stop_loss).toFixed(2)} · TP {Number(p.take_profit).toFixed(2)} ·{" "}
-                                    {formatWibDateTime(p.created_at_wib)}
-                                  </div>
-                                </div>
-                                <div className="text-right font-mono tabular-nums">
-                                  <span className="rounded bg-[#151A22] px-2 py-0.5 text-[10px] font-semibold text-[#CBD5E1]">
-                                    {p.status.replace("_", " ")}
-                                  </span>
-                                  {p.realized_pnl_idr !== null && p.status !== "SKIPPED" && (
-                                    <div
-                                      className={`mt-1 text-xs font-bold ${
-                                        Number(p.realized_pnl_idr) >= 0
-                                          ? "text-[#34D399]"
-                                          : "text-[#F87171]"
-                                      }`}
-                                    >
-                                      {formatIdr(Number(p.realized_pnl_idr), true)} (
-                                      {formatUsc(Number(p.realized_pnl_usc ?? 0), true)})
+                          <div className="divide-y divide-[#1C222C]/70">
+                            {dayPlans.map((p) => {
+                              const st = formatPlanStatusLabel(p.status);
+                              return (
+                                <div
+                                  key={p.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-mono font-semibold text-[#F8FAFC]">
+                                        Rencana #{p.plan_number}
+                                      </span>
+                                      <span
+                                        className={`font-mono text-[11px] font-bold ${
+                                          p.action === "BUY"
+                                            ? "text-[#10B981]"
+                                            : "text-[#EF4444]"
+                                        }`}
+                                      >
+                                        {p.action}
+                                      </span>
+                                      <span className="font-mono text-[11px] text-[#64748B]">
+                                        {p.timeframe} · {Number(p.lot_size).toFixed(2)} lot
+                                      </span>
                                     </div>
-                                  )}
+                                    <div className="mt-0.5 font-mono text-[11px] text-[#64748B] tabular-nums">
+                                      Entry {Number(p.actual_mt5_entry ?? p.signal_entry).toFixed(2)} · SL{" "}
+                                      {Number(p.stop_loss).toFixed(2)} · TP{" "}
+                                      {Number(p.take_profit).toFixed(2)} ·{" "}
+                                      {formatWibDateTime(p.created_at_wib)}
+                                    </div>
+                                  </div>
+
+                                  <div className="text-right font-mono tabular-nums">
+                                    <div className={`text-xs font-semibold ${st.cls}`}>
+                                      {st.label}
+                                    </div>
+                                    {!isDemo &&
+                                      p.status !== "SKIPPED" &&
+                                      p.status !== "PENDING" &&
+                                      p.status !== "EXECUTING" && (
+                                        <div className="text-[11px] text-[#8F9AA9]">
+                                          {formatNativeAmount(
+                                            s.account_mode,
+                                            {
+                                              idr: Number(p.realized_pnl_idr ?? 0),
+                                              usc: Number(p.realized_pnl_usc ?? 0),
+                                            },
+                                            true
+                                          )}
+                                        </div>
+                                      )}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

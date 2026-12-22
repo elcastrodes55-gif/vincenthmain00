@@ -9,8 +9,12 @@ import {
 } from "../learningEngine";
 import {
   buildAsymmetricDailyDefaults,
+  buildNativeDailyDefaults,
   calculateLotSizing,
+  calculateTradePnl,
   evaluateSlPlusGuidance,
+  formatNativeAmount,
+  uscToIdr,
 } from "../lotSizing";
 import {
   analyzeXAUUSD,
@@ -368,3 +372,52 @@ test("8. Hybrid 2-Layer Self-Learning Engine (L2 Online Logistic + Bayesian Shri
   assert.equal(def.version, 1);
   assert.equal(getSimpleAdvice(null, null).kind, "WAIT");
 });
+
+test("9. PRD v2 3-Mode Native Inputs (USC / IDR / DEMO_USD) & Demo USD Lot Sizing", () => {
+  // Custom free USC balance (632 USC -> ~Rp 104.280 at 16.500)
+  const uscDef = buildNativeDailyDefaults("USC", 632);
+  assert.equal(uscDef.balanceNative, 632);
+  assert.ok(uscDef.riskPerTrade >= 20 && uscDef.dailyProfitTarget >= uscDef.dailyLossLimit * 3);
+  assert.equal(uscToIdr(632, 16_500), 104_280);
+
+  // Demo USD ($1,000 -> risk $15, loss $35, target $105 = 3:1 asymmetric)
+  const demoDef = buildNativeDailyDefaults("DEMO_USD", 1000);
+  assert.equal(demoDef.balanceNative, 1000);
+  assert.equal(demoDef.riskPerTrade, 15);
+  assert.equal(demoDef.dailyLossLimit, 35);
+  assert.equal(demoDef.dailyProfitTarget, 105);
+
+  // Demo USD lot sizing: $5 SL, $15 risk budget, 100 oz contract -> 0.03 lot, est risk $15
+  const demoSizing = calculateLotSizing({
+    accountMode: "DEMO_USD",
+    balanceIdr: 16_500_000,
+    balanceUsd: 1000,
+    usdIdrRate: 16_500,
+    lotMode: "DYNAMIC",
+    riskPerTradeIdr: 247_500,
+    riskPerTradeUsd: 15,
+    slDistanceUsd: 5,
+    tpDistanceUsd: 11,
+  });
+  assert.equal(demoSizing.lotSize, 0.03);
+  assert.equal(demoSizing.estRiskUsd, 15);
+  assert.equal(demoSizing.estRewardUsd, 33);
+  assert.equal(demoSizing.blockedByBudget, false);
+  assert.equal(demoSizing.standardAccountWarning, null);
+
+  // Demo USD PnL & native currency formatting
+  const demoPnl = calculateTradePnl({
+    direction: 1,
+    entryPrice: 3600,
+    exitPrice: 3611,
+    lotSize: 0.03,
+    accountMode: "DEMO_USD",
+    usdIdrRate: 16_500,
+    slDistanceUsd: 5,
+  });
+  assert.equal(demoPnl.pnlUsd, 33);
+  assert.equal(formatNativeAmount("DEMO_USD", { usd: 33 }, true), "+$33.00");
+  assert.equal(formatNativeAmount("USC", { usc: 125 }, true), "+125 USC");
+  assert.equal(formatNativeAmount("IDR", { idr: -8000 }, true), "-Rp 8.000");
+});
+

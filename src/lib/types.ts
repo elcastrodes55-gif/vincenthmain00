@@ -241,9 +241,14 @@ export interface AnalysisResult {
 
 // === QUANT V4 GUIDED SEQUENTIAL TRADING, WIB SESSION, LOT SIZING & SELF-LEARNING ===
 
-export type AccountMode = "USC" | "IDR";
+export type AccountMode = "USC" | "IDR" | "DEMO_USD";
 export type LotMode = "DYNAMIC" | "FIXED_001";
-export type SessionStatus = "ACTIVE" | "LOCKED_TARGET" | "LOCKED_LOSS" | "CLOSED_MANUAL";
+export type SessionStatus =
+  | "ACTIVE"
+  | "PAUSED"
+  | "LOCKED_TARGET"
+  | "LOCKED_LOSS"
+  | "CLOSED_MANUAL";
 export type PlanStatus =
   | "PENDING"
   | "EXECUTING"
@@ -259,12 +264,16 @@ export interface DailySessionRecord {
   account_mode: AccountMode;
   starting_balance_idr: number;
   starting_balance_usc: number;
+  starting_balance_usd?: number;
   usd_idr_rate: number;
   cent_contract_oz: number;
   lot_mode: LotMode;
   risk_per_trade_idr: number;
   daily_profit_target_idr: number;
   daily_loss_limit_idr: number;
+  risk_per_trade_native?: number | null;
+  daily_profit_target_native?: number | null;
+  daily_loss_limit_native?: number | null;
   total_plans_generated: number;
   total_executed: number;
   total_skipped: number;
@@ -273,6 +282,7 @@ export interface DailySessionRecord {
   count_sl: number;
   net_pnl_idr: number;
   net_pnl_usc: number;
+  net_pnl_usd?: number;
   status: SessionStatus;
   locked_at_wib: string | null;
   created_at?: string;
@@ -298,10 +308,13 @@ export interface StoredTradePlan {
   sl_distance_usd: number;
   est_risk_idr: number;
   est_reward_idr: number;
+  est_risk_usd?: number | null;
+  est_reward_usd?: number | null;
   sl_plus_reached: boolean;
   status: PlanStatus;
   realized_pnl_idr: number | null;
   realized_pnl_usc: number | null;
+  realized_pnl_usd?: number | null;
   feature_snapshot: SignalFeatureSnapshot | Record<string, unknown>;
   entered_at_wib: string | null;
   closed_at_wib: string | null;

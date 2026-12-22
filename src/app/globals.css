@@ -7,7 +7,7 @@
 
 :root {
   color-scheme: dark;
-  --bg-canvas: #0B0D10;
+  --bg-canvas: #090B0E;
   --bg-panel: #101318;
   --bg-elevated: #151A22;
   --border-hairline: #1E242E;
@@ -37,14 +37,22 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle institutional scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B0D10;
+  background: #090B0E;
 }
 
 ::-webkit-scrollbar-thumb {

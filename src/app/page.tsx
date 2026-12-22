@@ -1,5 +1,5 @@
-import GuidedTradingWorkspace from "@/components/GuidedTradingWorkspace";
+import TradingTerminal from "@/components/TradingTerminal";
 
 export default function HomePage() {
-  return <GuidedTradingWorkspace />;
+  return <TradingTerminal />;
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recalibrateWithUserTrades } from "@/lib/learningServer";
+import { triggerAutoLearningIfNeeded } from "@/lib/learningServer";
 import { isRequestPinUnlocked } from "@/lib/pinAuth";
 import { callAurumDb, isSupabaseConfigured } from "@/lib/supabaseServer";
 import type { DailySessionRecord, PlanStatus, StoredTradePlan } from "@/lib/types";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   if (!isRequestPinUnlocked(req)) {
     return NextResponse.json(
-      { error: "Masukkan PIN akses pribadi terlebih dahulu.", pinRequired: true },
+      { error: "Masukkan PIN akses terlebih dahulu.", pinRequired: true },
       { status: 401 }
     );
   }
@@ -36,10 +36,13 @@ export async function POST(req: NextRequest) {
       sl_distance_usd?: number;
       est_risk_idr?: number;
       est_reward_idr?: number;
+      est_risk_usd?: number;
+      est_reward_usd?: number;
       feature_snapshot?: Record<string, unknown>;
       status?: PlanStatus;
       realized_pnl_idr?: number;
       realized_pnl_usc?: number;
+      realized_pnl_usd?: number;
       sl_plus_reached?: boolean;
     };
 
@@ -60,8 +63,10 @@ export async function POST(req: NextRequest) {
         stop_loss: Number(body.stop_loss),
         take_profit: Number(body.take_profit),
         sl_distance_usd: Number(body.sl_distance_usd),
-        est_risk_idr: Number(body.est_risk_idr),
-        est_reward_idr: Number(body.est_reward_idr),
+        est_risk_idr: Number(body.est_risk_idr ?? 0),
+        est_reward_idr: Number(body.est_reward_idr ?? 0),
+        est_risk_usd: typeof body.est_risk_usd === "number" ? body.est_risk_usd : null,
+        est_reward_usd: typeof body.est_reward_usd === "number" ? body.est_reward_usd : null,
         feature_snapshot: body.feature_snapshot ?? {},
       });
       return NextResponse.json({ storageMode: "supabase", ...db });
@@ -86,6 +91,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "close") {
+      const realizedUsc = Number(body.realized_pnl_usc ?? 0);
+      const realizedUsd =
+        typeof body.realized_pnl_usd === "number"
+          ? body.realized_pnl_usd
+          : Math.round((realizedUsc / 100) * 100) / 100;
+
       const db = await callAurumDb<{
         plan: StoredTradePlan;
         session: DailySessionRecord;
@@ -93,25 +104,27 @@ export async function POST(req: NextRequest) {
         plan_id: body.plan_id,
         status: body.status,
         realized_pnl_idr: Number(body.realized_pnl_idr ?? 0),
-        realized_pnl_usc: Number(body.realized_pnl_usc ?? 0),
+        realized_pnl_usc: realizedUsc,
+        realized_pnl_usd: realizedUsd,
         sl_plus_reached: body.sl_plus_reached,
       });
 
-      // Automatically recalibrate Layer-2 Personal MT5 Learning whenever a real execution closes!
-      let learningUpdated = false;
+      // Efficient silent self-learning trigger:
+      // - Always fires when daily target or loss limit locks the session
+      // - Fires on urgent trade threshold (>= 3 new trades or 2 consecutive SLs)
       if (body.status && body.status !== "SKIPPED") {
-        const res = await recalibrateWithUserTrades();
-        learningUpdated = Boolean(res);
+        const sessionLocked =
+          db.session?.status === "LOCKED_TARGET" || db.session?.status === "LOCKED_LOSS";
+        void triggerAutoLearningIfNeeded(sessionLocked ? "SESSION_FINISHED" : "TRADE_CLOSED");
       }
 
       return NextResponse.json({
         storageMode: "supabase",
         ...db,
-        learningUpdated,
       });
     }
 
-    return NextResponse.json({ error: "Aksi plan tidak dikenali" }, { status: 400 });
+    return NextResponse.json({ error: "Aksi rencana tidak dikenali" }, { status: 400 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal memperbarui rencana";
     return NextResponse.json({ error: message }, { status: 500 });
