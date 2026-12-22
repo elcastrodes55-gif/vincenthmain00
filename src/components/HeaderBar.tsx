@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Activity, ShieldCheck } from "lucide-react";
 import type { LiveQuote, OverlayVisibility, Timeframe } from "@/lib/types";
 
@@ -132,6 +133,15 @@ export default function HeaderBar({
 
       {/* Right: Overlays + Session + Stream Status + Audit */}
       <div className="flex items-center gap-2">
+        <nav
+          aria-label="Mode tampilan"
+          className="flex rounded border border-[#1E242E] bg-[#0B0D10] p-0.5 text-[11px] font-medium"
+        >
+          <Link href="/simple" className="rounded px-2.5 py-1 text-[#8F9AA9] hover:text-[#E6EAF0]">
+            Simple
+          </Link>
+          <span className="rounded bg-[#19202B] px-2.5 py-1 text-[#E6EAF0]">Pro</span>
+        </nav>
         <div className="hidden items-center gap-1 rounded border border-[#1E242E] bg-[#0B0D10] p-0.5 md:flex">
           {(
             [

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import HeaderBar from "./HeaderBar";
 import BotSidebar from "./BotSidebar";
 import AuditDrawer from "./AuditDrawer";
+import SimpleView, { SIMPLE_VISIBILITY } from "./SimpleView";
 import { analyzeXAUUSD } from "@/lib/signalEngine";
 import type {
   AnalysisResult,
@@ -44,7 +45,7 @@ interface AnalyzeApiResponse {
   error?: string;
 }
 
-export default function TradingTerminal() {
+export default function TradingTerminal({ simple = false }: { simple?: boolean }) {
   const [timeframe, setTimeframe] = useState<Timeframe>("15m");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [latestBar, setLatestBar] = useState<Candle | null>(null);
@@ -315,6 +316,33 @@ export default function TradingTerminal() {
   const handleToggleOverlay = (key: keyof OverlayVisibility) => {
     setVisibility((prev) => ({ ...prev, [key]: !prev[key] }));
   };
+
+  if (simple) {
+    return (
+      <SimpleView
+        analysis={analysis}
+        quote={quote}
+        livePrice={livePrice}
+        tickDir={tickDir}
+        timeframe={timeframe}
+        onTimeframeChange={setTimeframe}
+        streamMode={streamMode}
+        errorMsg={errorMsg}
+        onRetry={() => loadFullAnalysis(timeframe)}
+        chart={
+          <CandlestickChart
+            candles={candles}
+            latestBar={latestBar}
+            analysis={analysis}
+            timeframe={timeframe}
+            visibility={SIMPLE_VISIBILITY}
+            focusedZoneId={null}
+            isLoading={isLoading}
+          />
+        }
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0B0D10] lg:h-screen lg:overflow-hidden">
