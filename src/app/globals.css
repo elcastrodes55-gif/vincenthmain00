@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #0B0D10;
+  --bg-panel: #101318;
+  --bg-elevated: #151A22;
+  --border-hairline: #1E242E;
+  --border-strong: #2A3342;
+  --text-primary: #E6EAF0;
+  --text-secondary: #8F9AA9;
+  --text-muted: #5C6777;
+  --bull: #10B981;
+  --bear: #EF4444;
+  --gold: #D4A853;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle institutional scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0D10;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #232B38;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #333E50;
+}
+
+@keyframes tickUp {
+  0% {
+    color: #34D399;
+  }
+  100% {
+    color: #E6EAF0;
+  }
+}
+
+@keyframes tickDown {
+  0% {
+    color: #F87171;
+  }
+  100% {
+    color: #E6EAF0;
+  }
+}
+
+.flash-up {
+  animation: tickUp 550ms ease-out;
+}
+
+.flash-down {
+  animation: tickDown 550ms ease-out;
+}
