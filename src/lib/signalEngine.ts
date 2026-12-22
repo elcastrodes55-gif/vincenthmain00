@@ -1342,8 +1342,8 @@ function buildTradePlan(
       setupType: lastSignal.setupType,
       setupNameId:
         lastSignal.setupType === "PULLBACK"
-          ? `${lastSignal.action} Pullback Tren (QUANT V4)`
-          : `${lastSignal.action} Breakout Struktur BOS (QUANT V4)`,
+          ? `${lastSignal.action} Pullback Tren`
+          : `${lastSignal.action} Breakout Struktur`,
       direction: dir,
       entry: lastSignal.entry,
       entryZoneLow: r2(lastSignal.entry - zonePad),
@@ -1653,7 +1653,7 @@ function runCoreAnalysisPipeline(
     );
   }
   if (tradePlan.v4Badges && tradePlan.v4Badges.length > 0) {
-    rationale.push(`Konfluensi QUANT V4 aktif: ${tradePlan.v4Badges.join(" · ")}.`);
+    rationale.push(`Konfluensi aktif: ${tradePlan.v4Badges.join(" · ")}.`);
   } else if (supportZones[0] && resistanceZones[0]) {
     rationale.push(
       `Zona kunci terdekat: Support S1 $${supportZones[0].low.toFixed(2)}–$${supportZones[0].high.toFixed(2)} (${supportZones[0].strengthLabel}) & Resistance R1 $${resistanceZones[0].low.toFixed(2)}–$${resistanceZones[0].high.toFixed(2)} (${resistanceZones[0].strengthLabel}).`

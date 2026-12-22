@@ -350,33 +350,33 @@ export default function CandlestickChart({
 
   return (
     <div className="relative flex h-full w-full flex-col bg-[#0B0D10]">
-      {/* Minimalist institutional top-left OHLC & EMA legend */}
-      <div className="pointer-events-none absolute top-2.5 left-3 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums">
+      {/* Minimalist top-left OHLC & EMA legend (clean on mobile, full on sm+) */}
+      <div className="pointer-events-none absolute top-2.5 right-[142px] left-3 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono tabular-nums">
         <span className="font-semibold text-[#D4A853]">
           XAU/USD · {timeframe}
         </span>
         {activeOhlc && (
           <div className="flex items-center gap-2 text-[#8F9AA9]">
-            <span>
+            <span className="hidden sm:inline">
               O{" "}
               <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
                 {activeOhlc.open.toFixed(2)}
               </span>
             </span>
-            <span>
+            <span className="hidden sm:inline">
               H{" "}
               <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
                 {activeOhlc.high.toFixed(2)}
               </span>
             </span>
-            <span>
+            <span className="hidden sm:inline">
               L{" "}
               <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
                 {activeOhlc.low.toFixed(2)}
               </span>
             </span>
             <span>
-              C{" "}
+              <span className="hidden sm:inline">C </span>
               <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
                 {activeOhlc.close.toFixed(2)}
               </span>

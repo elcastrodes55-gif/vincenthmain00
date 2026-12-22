@@ -1843,7 +1843,7 @@ export default function GuidedTradingWorkspace() {
 
               <div className="rounded-xl border border-[#1E242E] bg-[#090B0E] p-3">
                 <div className="text-[11px] text-[#64748B]">TP / SL+ / SL</div>
-                <div className="mt-1 font-mono text-base font-bold text-[#CBD5E1] tabular-nums">
+                <div className="mt-1 whitespace-nowrap font-mono text-sm font-bold text-[#CBD5E1] tabular-nums sm:text-base">
                   <span className="text-[#34D399]">{session.count_tp}</span>
                   {" / "}
                   <span className="text-[#D4A853]">{session.count_sl_plus}</span>
@@ -1951,7 +1951,7 @@ export default function GuidedTradingWorkspace() {
 
               <div className="rounded-xl border border-[#1E242E] bg-[#090B0E] p-3">
                 <div className="text-[11px] text-[#64748B]">TP / SL+ / SL</div>
-                <div className="mt-1 font-mono text-base font-bold text-[#CBD5E1] tabular-nums">
+                <div className="mt-1 whitespace-nowrap font-mono text-sm font-bold text-[#CBD5E1] tabular-nums sm:text-base">
                   <span className="text-[#34D399]">{session.count_tp}</span>
                   {" / "}
                   <span className="text-[#D4A853]">{session.count_sl_plus}</span>
