@@ -1868,15 +1868,14 @@ export default function GuidedTradingWorkspace() {
                 <span>Lanjutkan Sesi Hari Ini</span>
               </button>
 
-              {session.total_plans_generated === 0 && (
-                <button
-                  type="button"
-                  onClick={() => setReconfiguring(true)}
-                  className="flex h-12 items-center justify-center rounded-xl border border-[#232B38] bg-[#141922] px-4 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#D4A853]/50"
-                >
-                  Ubah Pengaturan
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setReconfiguring(true)}
+                data-testid="reconfigure-session-btn"
+                className="flex h-12 items-center justify-center rounded-xl border border-[#232B38] bg-[#141922] px-4 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#D4A853]/50"
+              >
+                Ubah Pengaturan
+              </button>
             </div>
 
             <div className="mt-4 flex items-center justify-center gap-4 text-xs text-[#64748B]">
