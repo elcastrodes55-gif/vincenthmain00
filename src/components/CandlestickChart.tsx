@@ -403,7 +403,7 @@ export default function CandlestickChart({
         type="button"
         onClick={handleResetView}
         title="Reset zoom & skala chart"
-        className="absolute right-[72px] bottom-8 z-10 flex items-center gap-1 rounded border border-[#1E242E] bg-[#101318]/90 px-2 py-1 text-[10px] font-medium text-[#8F9AA9] transition-colors hover:border-[#2A3342] hover:text-[#E6EAF0]"
+        className="absolute top-2 right-[76px] z-10 flex items-center gap-1 rounded border border-[#1E242E] bg-[#101318]/90 px-2 py-1 text-[10px] font-medium text-[#8F9AA9] transition-colors hover:border-[#2A3342] hover:text-[#E6EAF0]"
       >
         <Maximize2 className="h-3 w-3" />
         Reset
