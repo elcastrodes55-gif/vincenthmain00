@@ -103,7 +103,7 @@ export default function SimpleView(p: Props) {
               Au
             </div>
             <div className="leading-tight">
-              <div className="text-sm font-semibold">Emas XAU/USD</div>
+              <div className="whitespace-nowrap text-sm font-semibold">Emas XAU/USD</div>
               <div className="flex items-center gap-1.5 text-[11px] text-[#5C6777]">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${live ? "bg-[#22C55E]" : "bg-[#5C6777]"}`}
