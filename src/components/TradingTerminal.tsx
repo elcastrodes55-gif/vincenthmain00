@@ -21,7 +21,7 @@ import type {
 const CandlestickChart = dynamic(() => import("./CandlestickChart"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-[#07090D] font-mono text-xs text-[#64748B]">
+    <div className="flex h-full w-full items-center justify-center bg-[#09090B] font-mono text-xs text-[#71717A]">
       Menyiapkan chart candlestick XAU/USD...
     </div>
   ),
@@ -296,7 +296,7 @@ export default function TradingTerminal() {
     changeUsd !== null && open24h > 0 ? (changeUsd / open24h) * 100 : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#07090D] pb-16 md:pb-0 lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[#09090B] pb-16 md:pb-0 lg:h-screen lg:overflow-hidden">
       <AppNavBar
         livePrice={displayPrice}
         changeUsd={changeUsd}
@@ -307,7 +307,7 @@ export default function TradingTerminal() {
         rightSlot={
           <Link
             href="/trade"
-            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-3.5 text-xs font-semibold text-[#080A0E] shadow-[0_4px_16px_rgba(212,168,83,0.25)] transition-all hover:brightness-110 sm:flex"
+            className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#FAFAFA] px-3 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#E4E4E7] sm:flex"
           >
             <span>Mulai Trading</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -325,12 +325,12 @@ export default function TradingTerminal() {
       />
 
       {errorMsg && (
-        <div className="flex items-center justify-between border-b border-[#EF4444]/30 bg-[#EF4444]/10 px-4 py-2 text-xs text-[#FCA5A5]">
+        <div className="flex items-center justify-between border-b border-[#F6465D]/40 bg-[#F6465D]/10 px-4 py-2 text-xs text-[#FCA5A5]">
           <span>Koneksi data pasar terganggu: {errorMsg}</span>
           <button
             type="button"
             onClick={() => loadFullAnalysis(timeframe)}
-            className="rounded-md border border-[#EF4444]/40 px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#EF4444]/20"
+            className="rounded border border-[#F6465D]/40 px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#F6465D]/20"
           >
             Muat Ulang
           </button>
@@ -338,13 +338,13 @@ export default function TradingTerminal() {
       )}
 
       {/* Mobile Overlay + Quick Spread Strip */}
-      <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0C1017] px-3 py-1.5 sm:hidden">
+      <div className="flex items-center justify-between border-b border-[#27272A] bg-[#111114] px-3 py-1.5 sm:hidden">
         {quote ? (
-          <span className="font-mono text-[10px] text-[#8F9AA9] tabular-nums">
-            Spread <strong className="text-[#E7C374]">${quote.spreadUsd.toFixed(2)}</strong>
+          <span className="font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+            Spread <strong className="text-[#FAFAFA]">${quote.spreadUsd.toFixed(2)}</strong>
           </span>
         ) : (
-          <span className="text-[11px] text-[#64748B]">Tampilan</span>
+          <span className="text-[11px] text-[#71717A]">Overlay</span>
         )}
         <div className="flex items-center gap-1">
           {(
@@ -359,10 +359,10 @@ export default function TradingTerminal() {
               key={key}
               type="button"
               onClick={() => handleToggleOverlay(key)}
-              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
                 visibility[key]
-                  ? "bg-[#1A2230] text-[#F8FAFC]"
-                  : "text-[#5C6777]"
+                  ? "bg-[#27272A] text-[#FAFAFA]"
+                  : "text-[#71717A]"
               }`}
             >
               {label}
@@ -371,8 +371,8 @@ export default function TradingTerminal() {
         </div>
       </div>
 
-      {/* Main 2-Column Institutional Chart Pro Workspace */}
-      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_372px] xl:grid-cols-[1fr_396px]">
+      {/* Main 2-Column TradingView Split Workstation */}
+      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_388px]">
         <div className="h-[58vh] min-h-[390px] lg:h-full lg:min-h-0">
           <CandlestickChart
             candles={candles}

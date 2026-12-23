@@ -10,6 +10,7 @@ import {
   Clock,
   Layers,
   Pencil,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -61,24 +62,24 @@ function formatStatusBadge(status: DailySessionRecord["status"]) {
   if (status === "LOCKED_TARGET") {
     return {
       label: "Target Tercapai",
-      cls: "border-[#10B981]/35 bg-[#10B981]/12 text-[#34D399]",
+      cls: "border-[#00C087]/40 bg-[#00C087]/10 text-[#00C087]",
     };
   }
   if (status === "LOCKED_LOSS") {
     return {
       label: "Batas Rugi",
-      cls: "border-[#EF4444]/35 bg-[#EF4444]/12 text-[#F87171]",
+      cls: "border-[#F6465D]/40 bg-[#F6465D]/10 text-[#F6465D]",
     };
   }
   if (status === "PAUSED" || status === "CLOSED_MANUAL") {
     return {
       label: "Dijeda",
-      cls: "border-white/[0.1] bg-white/[0.04] text-[#94A3B8]",
+      cls: "border-[#27272A] bg-[#18181B] text-[#A1A1AA]",
     };
   }
   return {
     label: "Aktif",
-    cls: "border-[#D4A853]/35 bg-[#D4A853]/12 text-[#F5D08A]",
+    cls: "border-[#2962FF]/40 bg-[#2962FF]/10 text-[#60A5FA]",
   };
 }
 
@@ -88,19 +89,19 @@ function formatPlanStatusLabel(status: StoredTradePlan["status"]): {
 } {
   switch (status) {
     case "HIT_TP":
-      return { label: "Hit TP", cls: "text-[#34D399]" };
+      return { label: "Hit TP", cls: "text-[#00C087]" };
     case "HIT_SL_PLUS":
-      return { label: "Hit SL+", cls: "text-[#E7C374]" };
+      return { label: "Hit SL+", cls: "text-[#F0B90B]" };
     case "HIT_SL":
-      return { label: "Hit SL", cls: "text-[#F87171]" };
+      return { label: "Hit SL", cls: "text-[#F6465D]" };
     case "CLOSED_MANUAL":
-      return { label: "Tutup Manual", cls: "text-[#CBD5E1]" };
+      return { label: "Tutup Manual", cls: "text-[#FAFAFA]" };
     case "SKIPPED":
-      return { label: "Dilewati", cls: "text-[#64748B]" };
+      return { label: "Dilewati", cls: "text-[#71717A]" };
     case "EXECUTING":
-      return { label: "Sedang Jalan", cls: "text-[#E7C374]" };
+      return { label: "Sedang Jalan", cls: "text-[#F0B90B]" };
     default:
-      return { label: "Menunggu", cls: "text-[#8F9AA9]" };
+      return { label: "Menunggu", cls: "text-[#A1A1AA]" };
   }
 }
 
@@ -115,7 +116,6 @@ export default function HistoryLearningView() {
   const [filterMode, setFilterMode] = useState<"ALL" | "REAL" | "DEMO">("ALL");
   const [hoveredStep, setHoveredStep] = useState<number | null>(null);
 
-  // Quick correction state
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [editStatus, setEditStatus] = useState<PlanStatus>("HIT_TP");
   const [editEntryStr, setEditEntryStr] = useState<string>("");
@@ -176,7 +176,6 @@ export default function HistoryLearningView() {
     loadAll();
   }, [loadAll]);
 
-  // Separate Real-Money sessions (USC / IDR) strictly from Demo USD sessions
   const { realStats, demoStats } = useMemo(() => {
     const realSessions = sessions.filter((s) => s.account_mode !== "DEMO_USD");
     const demoSessions = sessions.filter((s) => s.account_mode === "DEMO_USD");
@@ -238,7 +237,6 @@ export default function HistoryLearningView() {
     return map;
   }, [plans]);
 
-  // Interactive SVG Chart with Y/X Axis Labels, Data Dots & Hover/Tap Tooltip
   const trendChart = useMemo(() => {
     const pts = perf?.accuracyTrend ?? [];
     if (pts.length < 2) return null;
@@ -424,15 +422,53 @@ export default function HistoryLearningView() {
     }
   };
 
+  const handleDeletePlan = async (
+    sess: DailySessionRecord,
+    plan: StoredTradePlan
+  ) => {
+    setSavingEdit(true);
+    try {
+      if (storageMode === "supabase") {
+        const res = await fetch("/api/plans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", plan_id: plan.id }),
+        });
+        if (!res.ok) throw new Error("Gagal menghapus rencana");
+        const data = (await res.json()) as { session: DailySessionRecord };
+        setSessions((prev) =>
+          prev.map((s) => (s.id === data.session.id ? data.session : s))
+        );
+        setPlans((prev) => prev.filter((p) => p.id !== plan.id));
+      } else {
+        const remaining = loadLocalPlans().filter((p) => p.id !== plan.id);
+        saveLocalPlans(remaining);
+        const updSess = recomputeLocalSessionRollup(sess, remaining);
+        const allSess = loadLocalSessions().map((s) =>
+          s.id === updSess.id ? updSess : s
+        );
+        saveLocalSessions(allSess);
+        setSessions(allSess);
+        setPlans(remaining);
+      }
+      if (editingPlanId === plan.id) setEditingPlanId(null);
+      showToast(`Rencana #${plan.plan_number} dihapus & rekap diperbarui.`);
+    } catch {
+      showToast("Gagal menghapus rencana.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   return (
-    <div className="aurum-ambient flex min-h-[100dvh] flex-col pb-24 text-[#F1F5F9] md:pb-12">
+    <div className="flex min-h-[100dvh] flex-col bg-[#09090B] pb-24 text-[#FAFAFA] md:pb-12">
       <AppNavBar
         livePrice={livePrice}
         streamLive={livePrice !== null}
         rightSlot={
           <Link
             href="/trade"
-            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-3.5 text-xs font-semibold text-[#080A0E] shadow-[0_4px_16px_rgba(212,168,83,0.25)] transition-all hover:brightness-110 sm:flex"
+            className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#FAFAFA] px-3 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#E4E4E7] sm:flex"
           >
             <span>Mulai Trading</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -441,113 +477,102 @@ export default function HistoryLearningView() {
       />
 
       {toastMsg && (
-        <div className="fixed bottom-20 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border border-[#D4A853]/40 bg-[#121722]/95 px-4 py-2.5 text-center text-xs font-medium text-[#F5D08A] shadow-2xl backdrop-blur-xl md:bottom-6">
+        <div className="fixed bottom-20 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-md border border-[#3F3F46] bg-[#18181B] px-4 py-2.5 text-center text-xs font-medium text-[#FAFAFA] shadow-2xl md:bottom-6">
           {toastMsg}
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-3 pt-6 sm:px-5">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-3 pt-5 sm:px-4">
         {/* Header */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#27272A] pb-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#F8FAFC] sm:text-2xl">
+            <h1 className="text-lg font-bold tracking-tight text-[#FAFAFA] sm:text-xl">
               Riwayat & Performa
             </h1>
-            <p className="mt-1 text-xs text-[#94A3B8]">
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
               Rekap hasil trading harian (WIB), performa pribadi, dan perkembangan akurasi.
             </p>
           </div>
+          {demoStats.days > 0 && (
+            <span className="text-[11px] text-[#71717A]">
+              Akun Demo tidak dicampur ke akumulasi uang asli
+            </span>
+          )}
         </div>
 
-        {/* === 1. CLEARLY SEPARATED: PERFORMA AKUN KAMU vs REFERENSI AKURASI MESIN === */}
+        {/* === 1. INSTITUTIONAL 4-COLUMN KPI STRIP === */}
         <section
           aria-label="Ringkasan performa akun kamu"
           data-testid="real-money-summary"
           className="space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
-              Performa Akun Kamu (USC & IDR Asli)
-            </span>
-            {demoStats.days > 0 && (
-              <span className="text-[11px] text-[#64748B]">
-                Akun Demo tidak dicampur ke akumulasi uang asli
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="aurum-card rounded-2xl p-4">
-              <div className="text-[11px] font-medium text-[#64748B]">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-[#27272A] bg-[#27272A] lg:grid-cols-4">
+            <div className="bg-[#111114] p-4">
+              <div className="text-[11px] font-medium text-[#71717A]">
                 Hasil Bersih Asli
               </div>
               <div
                 className={`mt-1.5 font-mono text-lg font-bold tabular-nums sm:text-xl ${
-                  realStats.netIdr >= 0 ? "text-[#34D399]" : "text-[#F87171]"
+                  realStats.netIdr >= 0 ? "text-[#00C087]" : "text-[#F6465D]"
                 }`}
               >
                 {formatIdr(realStats.netIdr, true)}
               </div>
-              <div className="mt-0.5 font-mono text-[11px] text-[#64748B] tabular-nums">
+              <div className="mt-0.5 font-mono text-[11px] text-[#71717A] tabular-nums">
                 {formatUsc(realStats.netUsc, true)}
               </div>
             </div>
 
-            {/* Strictly personal Win Rate (never confused with historical benchmark!) */}
-            <div
-              data-testid="personal-winrate-card"
-              className="aurum-card rounded-2xl p-4"
-            >
-              <div className="text-[11px] font-medium text-[#64748B]">
+            <div data-testid="personal-winrate-card" className="bg-[#111114] p-4">
+              <div className="text-[11px] font-medium text-[#71717A]">
                 Win Rate Kamu
               </div>
-              <div className="mt-1.5 font-mono text-lg font-bold text-[#F8FAFC] tabular-nums sm:text-xl">
+              <div className="mt-1.5 font-mono text-lg font-bold text-[#FAFAFA] tabular-nums sm:text-xl">
                 {userWinRatePct !== null ? `${userWinRatePct}%` : "—"}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#64748B]">
+              <div className="mt-0.5 text-[11px] text-[#71717A]">
                 {combinedClosed > 0
                   ? `${combinedClosed} transaksi selesai`
                   : "Belum ada transaksi selesai"}
               </div>
             </div>
 
-            <div className="aurum-card rounded-2xl p-4">
-              <div className="text-[11px] font-medium text-[#64748B]">
+            <div className="bg-[#111114] p-4">
+              <div className="text-[11px] font-medium text-[#71717A]">
                 Sesi Terkuat
               </div>
-              <div className="mt-1.5 text-lg font-bold text-[#F5D08A] sm:text-xl">
+              <div className="mt-1.5 text-lg font-bold text-[#FAFAFA] sm:text-xl">
                 {perf?.bestSession
                   ? (SESSION_NAME_ID[perf.bestSession] ?? perf.bestSession)
                   : "—"}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#64748B]">
+              <div className="mt-0.5 text-[11px] text-[#71717A]">
                 Akurasi tertinggi
               </div>
             </div>
 
-            <div className="aurum-card rounded-2xl p-4">
-              <div className="text-[11px] font-medium text-[#64748B]">
+            <div className="bg-[#111114] p-4">
+              <div className="text-[11px] font-medium text-[#71717A]">
                 Timeframe Terkuat
               </div>
-              <div className="mt-1.5 font-mono text-lg font-bold text-[#F8FAFC] sm:text-xl">
+              <div className="mt-1.5 font-mono text-lg font-bold text-[#FAFAFA] sm:text-xl">
                 {perf?.bestTimeframe ?? "—"}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#64748B]">
+              <div className="mt-0.5 text-[11px] text-[#71717A]">
                 Paling konsisten
               </div>
             </div>
           </div>
 
-          {/* Separate quiet Reference Accuracy Banner so it is NEVER confused with personal Win Rate */}
           {perf && perf.marketWinRatePct > 0 && (
             <div
               data-testid="engine-reference-banner"
-              className="aurum-subcard flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#27272A] bg-[#111114] px-4 py-2.5 text-xs"
             >
-              <span className="text-[#94A3B8]">
+              <span className="text-[#A1A1AA]">
                 Referensi Akurasi Sinyal Historis (bukan win rate pribadi kamu)
               </span>
-              <span className="font-mono font-bold text-[#34D399] tabular-nums">
+              <span className="font-mono font-bold text-[#00C087] tabular-nums">
                 {perf.marketWinRatePct.toFixed(0)}%
               </span>
             </div>
@@ -558,18 +583,17 @@ export default function HistoryLearningView() {
         {demoStats.days > 0 && (
           <section
             data-testid="demo-performance-card"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-500/25 bg-sky-500/[0.05] px-4 py-3.5"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[#2962FF]/35 bg-[#2962FF]/[0.06] px-4 py-3"
           >
             <div className="flex items-center gap-3">
-              <span className="rounded-lg border border-sky-500/35 bg-sky-500/15 px-2.5 py-1 font-mono text-[10px] font-bold text-sky-300">
+              <span className="rounded border border-[#2962FF]/45 bg-[#2962FF]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#60A5FA]">
                 DEMO USD
               </span>
               <div>
-                <div className="text-xs font-semibold text-[#F1F5F9]">
-                  Ringkasan Latihan Demo ({demoStats.days} hari · {demoStats.totalPlans}{" "}
-                  rencana)
+                <div className="text-xs font-semibold text-[#FAFAFA]">
+                  Ringkasan Latihan Demo ({demoStats.days} hari · {demoStats.totalPlans} rencana)
                 </div>
-                <div className="text-[11px] text-[#94A3B8]">
+                <div className="text-[11px] text-[#A1A1AA]">
                   Hanya mencatat data performa — nominal uang tidak masuk ke akumulasi saldo asli.
                 </div>
               </div>
@@ -577,43 +601,43 @@ export default function HistoryLearningView() {
             <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
               <span>
                 Win Rate{" "}
-                <strong className="text-[#F8FAFC]">
+                <strong className="text-[#FAFAFA]">
                   {demoStats.winRate !== null ? `${demoStats.winRate}%` : "—"}
                 </strong>
               </span>
               <span>
-                TP <strong className="text-[#34D399]">{demoStats.totalTp}</strong>
+                TP <strong className="text-[#00C087]">{demoStats.totalTp}</strong>
               </span>
               <span>
-                SL+ <strong className="text-[#E7C374]">{demoStats.totalSlPlus}</strong>
+                SL+ <strong className="text-[#F0B90B]">{demoStats.totalSlPlus}</strong>
               </span>
               <span>
-                SL <strong className="text-[#F87171]">{demoStats.totalSl}</strong>
+                SL <strong className="text-[#F6465D]">{demoStats.totalSl}</strong>
               </span>
             </div>
           </section>
         )}
 
-        {/* === 3. INTERACTIVE ACCURACY TREND CHART (Y/X Axes, Data Points, Tooltip) === */}
+        {/* === 3. INTERACTIVE ACCURACY TREND CHART === */}
         <section
           aria-label="Perkembangan akurasi"
           data-testid="performance-insights"
-          className="aurum-card rounded-2xl p-5"
+          className="rounded-md border border-[#27272A] bg-[#111114] p-4 sm:p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-[#D4A853]" />
-              <h2 className="text-sm font-semibold text-[#F8FAFC]">
+              <TrendingUp className="h-4 w-4 text-[#2962FF]" />
+              <h2 className="text-sm font-semibold text-[#FAFAFA]">
                 Perkembangan Akurasi
               </h2>
             </div>
             <div className="flex items-center gap-3">
               {activePoint ? (
-                <span className="rounded-lg border border-[#D4A853]/35 bg-[#D4A853]/12 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#F5D08A] tabular-nums">
+                <span className="rounded border border-[#2962FF]/45 bg-[#2962FF]/15 px-2 py-0.5 font-mono text-xs font-semibold text-white tabular-nums">
                   Tahap #{activePoint.step} · {activePoint.winRate.toFixed(0)}%
                 </span>
               ) : trendChart ? (
-                <span className="font-mono text-xs font-semibold text-[#34D399] tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[#00C087] tabular-nums">
                   Terkini {trendChart.latest.toFixed(0)}%
                 </span>
               ) : null}
@@ -621,7 +645,7 @@ export default function HistoryLearningView() {
           </div>
 
           {trendChart ? (
-            <div className="aurum-subcard mt-4 rounded-xl p-3.5">
+            <div className="mt-3.5 rounded-md border border-[#27272A] bg-[#09090B] p-3.5">
               <svg
                 viewBox={`0 0 ${trendChart.W} ${trendChart.H}`}
                 className="h-40 w-full overflow-visible"
@@ -632,18 +656,17 @@ export default function HistoryLearningView() {
                   <linearGradient id="aurumTrendFill" x1="0" y1="0" x2="0" y2="1">
                     <stop
                       offset="0%"
-                      stopColor={trendChart.rising ? "#10B981" : "#D4A853"}
-                      stopOpacity="0.22"
+                      stopColor={trendChart.rising ? "#00C087" : "#2962FF"}
+                      stopOpacity="0.2"
                     />
                     <stop
                       offset="100%"
-                      stopColor={trendChart.rising ? "#10B981" : "#D4A853"}
+                      stopColor={trendChart.rising ? "#00C087" : "#2962FF"}
                       stopOpacity="0"
                     />
                   </linearGradient>
                 </defs>
 
-                {/* Horizontal Y-Axis Gridlines + Labels (0%, 50%, 100%) */}
                 {[100, 50, 0].map((pct) => {
                   const y =
                     trendChart.padT + ((100 - pct) / 100) * trendChart.innerH;
@@ -654,7 +677,7 @@ export default function HistoryLearningView() {
                         y1={y}
                         x2={trendChart.W - trendChart.padR}
                         y2={y}
-                        stroke="rgba(255,255,255,0.07)"
+                        stroke="#27272A"
                         strokeDasharray={pct === 50 ? "3 3" : undefined}
                         strokeWidth="1"
                       />
@@ -662,7 +685,7 @@ export default function HistoryLearningView() {
                         x={trendChart.padL - 8}
                         y={y + 3.5}
                         textAnchor="end"
-                        fill="#64748B"
+                        fill="#71717A"
                         fontSize="10"
                         fontFamily="var(--font-mono), monospace"
                       >
@@ -672,20 +695,17 @@ export default function HistoryLearningView() {
                   );
                 })}
 
-                {/* Soft area gradient */}
                 <path d={trendChart.areaPath} fill="url(#aurumTrendFill)" />
 
-                {/* Trend line */}
                 <polyline
                   fill="none"
-                  stroke={trendChart.rising ? "#10B981" : "#D4A853"}
-                  strokeWidth="2.2"
+                  stroke={trendChart.rising ? "#00C087" : "#2962FF"}
+                  strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={trendChart.polyline}
                 />
 
-                {/* Interactive Data Points + X-Axis Labels */}
                 {trendChart.coords.map((c, idx) => {
                   const isHovered = hoveredStep === c.step;
                   const showXLabel =
@@ -707,9 +727,9 @@ export default function HistoryLearningView() {
                       <circle
                         cx={c.x}
                         cy={c.y}
-                        r={isHovered ? "5" : "3.5"}
-                        fill={isHovered ? "#F5D08A" : "#10B981"}
-                        stroke="#090B0E"
+                        r={isHovered ? "4.5" : "3"}
+                        fill={isHovered ? "#FAFAFA" : "#00C087"}
+                        stroke="#09090B"
                         strokeWidth="1.5"
                       />
                       {showXLabel && (
@@ -717,7 +737,7 @@ export default function HistoryLearningView() {
                           x={c.x}
                           y={trendChart.H - 6}
                           textAnchor="middle"
-                          fill="#64748B"
+                          fill="#71717A"
                           fontSize="10"
                           fontFamily="var(--font-mono), monospace"
                         >
@@ -728,47 +748,46 @@ export default function HistoryLearningView() {
                   );
                 })}
               </svg>
-              <div className="mt-1 flex items-center justify-between text-[10px] text-[#64748B]">
+              <div className="mt-1 flex items-center justify-between text-[10px] text-[#71717A]">
                 <span>Sumbu Y: Persentase Akurasi · Sumbu X: Urutan Evaluasi</span>
-                <span>Ketuk / arahkan ke titik untuk detail</span>
+                <span>Arahkan / ketuk titik untuk detail</span>
               </div>
             </div>
           ) : (
-            <p className="mt-3 text-xs text-[#64748B]">
+            <p className="mt-3 text-xs text-[#71717A]">
               Grafik perkembangan akurasi akan muncul otomatis setelah beberapa transaksi selesai dicatat.
             </p>
           )}
 
-          {/* Session & Timeframe Breakdown */}
           {perf &&
             (Object.keys(perf.bySession).length > 0 ||
               Object.keys(perf.byTimeframe).length > 0) && (
-              <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#27272A] pt-4 sm:grid-cols-2">
                 {Object.keys(perf.bySession).length > 0 && (
                   <div>
-                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#94A3B8]">
-                      <Clock className="h-3.5 w-3.5 text-[#64748B]" />
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA]">
+                      <Clock className="h-3.5 w-3.5 text-[#71717A]" />
                       <span>Performa per Sesi</span>
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="divide-y divide-[#27272A] overflow-hidden rounded-md border border-[#27272A] bg-[#09090B]">
                       {Object.entries(perf.bySession).map(([sessKey, stat]) => {
                         const wr =
                           stat.total > 0 ? Math.round((stat.wins / stat.total) * 100) : 0;
                         return (
                           <div
                             key={sessKey}
-                            className="aurum-subcard flex items-center justify-between rounded-xl px-3 py-2 text-xs"
+                            className="flex items-center justify-between px-3 py-2 text-xs"
                           >
-                            <span className="text-[#CBD5E1]">
+                            <span className="text-[#FAFAFA]">
                               {SESSION_NAME_ID[sessKey] ?? sessKey}
                             </span>
                             <span className="font-mono tabular-nums">
                               <strong
-                                className={wr >= 50 ? "text-[#34D399]" : "text-[#F87171]"}
+                                className={wr >= 50 ? "text-[#00C087]" : "text-[#F6465D]"}
                               >
                                 {wr}%
                               </strong>
-                              <span className="ml-2 text-[#64748B]">({stat.total})</span>
+                              <span className="ml-2 text-[#71717A]">({stat.total})</span>
                             </span>
                           </div>
                         );
@@ -779,29 +798,29 @@ export default function HistoryLearningView() {
 
                 {Object.keys(perf.byTimeframe).length > 0 && (
                   <div>
-                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#94A3B8]">
-                      <Layers className="h-3.5 w-3.5 text-[#64748B]" />
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#A1A1AA]">
+                      <Layers className="h-3.5 w-3.5 text-[#71717A]" />
                       <span>Performa per Timeframe</span>
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="divide-y divide-[#27272A] overflow-hidden rounded-md border border-[#27272A] bg-[#09090B]">
                       {Object.entries(perf.byTimeframe).map(([tfKey, stat]) => {
                         const wr =
                           stat.total > 0 ? Math.round((stat.wins / stat.total) * 100) : 0;
                         return (
                           <div
                             key={tfKey}
-                            className="aurum-subcard flex items-center justify-between rounded-xl px-3 py-2 text-xs"
+                            className="flex items-center justify-between px-3 py-2 text-xs"
                           >
-                            <span className="font-mono font-bold text-[#E7C374]">
+                            <span className="font-mono font-bold text-[#FAFAFA]">
                               {tfKey}
                             </span>
                             <span className="font-mono tabular-nums">
                               <strong
-                                className={wr >= 50 ? "text-[#34D399]" : "text-[#F87171]"}
+                                className={wr >= 50 ? "text-[#00C087]" : "text-[#F6465D]"}
                               >
                                 {wr}%
                               </strong>
-                              <span className="ml-2 text-[#64748B]">({stat.total})</span>
+                              <span className="ml-2 text-[#71717A]">({stat.total})</span>
                             </span>
                           </div>
                         );
@@ -813,18 +832,18 @@ export default function HistoryLearningView() {
             )}
         </section>
 
-        {/* === 4. DAILY WIB RECAP LIST WITH QUICK EDIT / CORRECTION === */}
+        {/* === 4. DAILY WIB LEDGER WITH EDIT & DELETE === */}
         <section aria-label="Rekap harian WIB" data-testid="daily-history-list">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-[#D4A853]" />
-              <h2 className="text-sm font-semibold text-[#F8FAFC]">
+              <Calendar className="h-4 w-4 text-[#A1A1AA]" />
+              <h2 className="text-sm font-semibold text-[#FAFAFA]">
                 Rekap Harian (WIB)
               </h2>
             </div>
 
             {sessions.length > 0 && (
-              <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0E121A] p-0.5 text-[11px]">
+              <div className="flex items-center gap-px overflow-hidden rounded-md border border-[#27272A] bg-[#27272A] text-[11px]">
                 {(
                   [
                     ["ALL", "Semua"],
@@ -836,10 +855,10 @@ export default function HistoryLearningView() {
                     key={val}
                     type="button"
                     onClick={() => setFilterMode(val)}
-                    className={`rounded-lg px-2.5 py-1 font-semibold transition-all ${
+                    className={`px-3 py-1 font-semibold transition-colors ${
                       filterMode === val
-                        ? "bg-[#1A2232] text-[#F5D08A]"
-                        : "text-[#8F9AA9] hover:text-[#F8FAFC]"
+                        ? "bg-[#2962FF] text-white"
+                        : "bg-[#111114] text-[#A1A1AA] hover:text-[#FAFAFA]"
                     }`}
                   >
                     {label}
@@ -850,28 +869,28 @@ export default function HistoryLearningView() {
           </div>
 
           {loading ? (
-            <div className="aurum-card rounded-2xl p-8 text-center text-xs text-[#64748B]">
+            <div className="rounded-md border border-[#27272A] bg-[#111114] p-8 text-center text-xs text-[#71717A]">
               Memuat riwayat trading...
             </div>
           ) : filteredSessions.length === 0 ? (
-            <div className="aurum-card rounded-2xl p-10 text-center">
-              <Award className="mx-auto h-7 w-7 text-[#5C6777]" />
-              <h3 className="mt-3 text-sm font-semibold text-[#F1F5F9]">
+            <div className="rounded-md border border-[#27272A] bg-[#111114] p-10 text-center">
+              <Award className="mx-auto h-7 w-7 text-[#52525B]" />
+              <h3 className="mt-3 text-sm font-semibold text-[#FAFAFA]">
                 Belum ada riwayat trading
               </h3>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-[#8F9AA9]">
+              <p className="mx-auto mt-1 max-w-sm text-xs text-[#A1A1AA]">
                 Mulai sesi harian di menu Trading untuk mencatat rencana dan hasil eksekusi MT5 Anda secara otomatis.
               </p>
               <Link
                 href="/trade"
-                className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-4 text-xs font-bold text-[#080A0E] transition-all hover:brightness-110"
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md bg-[#FAFAFA] px-4 text-xs font-bold text-[#09090B] hover:bg-[#E4E4E7]"
               >
                 <span>Mulai Trading</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {filteredSessions.map((s) => {
                 const isDemo = s.account_mode === "DEMO_USD";
                 const expanded = expandedDate === s.id;
@@ -881,44 +900,44 @@ export default function HistoryLearningView() {
                 return (
                   <div
                     key={s.id}
-                    className="aurum-card overflow-hidden rounded-2xl"
+                    className="overflow-hidden rounded-md border border-[#27272A] bg-[#111114]"
                   >
                     <button
                       type="button"
                       onClick={() => setExpandedDate(expanded ? null : s.id)}
-                      className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-white/[0.02]"
+                      className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#18181B]"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-[#F8FAFC]">
+                          <span className="text-sm font-bold text-[#FAFAFA]">
                             {formatWibDateLabel(s.session_date_wib)}
                           </span>
                           <span
-                            className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                               isDemo
-                                ? "border-sky-500/35 bg-sky-500/12 text-sky-300"
-                                : "border-white/[0.1] bg-[#07090D] text-[#94A3B8]"
+                                ? "border-[#2962FF]/40 bg-[#2962FF]/10 text-[#60A5FA]"
+                                : "border-[#27272A] bg-[#09090B] text-[#A1A1AA]"
                             }`}
                           >
                             {isDemo ? "DEMO USD" : s.account_mode}
                           </span>
                           <span
-                            className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.cls}`}
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}
                           >
                             {badge.label}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                        <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                           <span>Rencana: {s.total_plans_generated}</span>
                           <span>
-                            TP <strong className="text-[#34D399]">{s.count_tp}</strong>
+                            TP <strong className="text-[#00C087]">{s.count_tp}</strong>
                           </span>
                           <span>
                             SL+{" "}
-                            <strong className="text-[#E7C374]">{s.count_sl_plus}</strong>
+                            <strong className="text-[#F0B90B]">{s.count_sl_plus}</strong>
                           </span>
                           <span>
-                            SL <strong className="text-[#F87171]">{s.count_sl}</strong>
+                            SL <strong className="text-[#F6465D]">{s.count_sl}</strong>
                           </span>
                         </div>
                       </div>
@@ -927,10 +946,10 @@ export default function HistoryLearningView() {
                         <div className="text-right font-mono tabular-nums">
                           {isDemo ? (
                             <>
-                              <div className="text-xs font-bold text-sky-300">
+                              <div className="text-xs font-bold text-[#60A5FA]">
                                 Data Latihan
                               </div>
-                              <div className="text-[10px] text-[#64748B]">
+                              <div className="text-[10px] text-[#71717A]">
                                 Tidak masuk saldo asli
                               </div>
                             </>
@@ -939,8 +958,8 @@ export default function HistoryLearningView() {
                               <div
                                 className={`text-sm font-bold ${
                                   Number(s.net_pnl_idr) >= 0
-                                    ? "text-[#34D399]"
-                                    : "text-[#F87171]"
+                                    ? "text-[#00C087]"
+                                    : "text-[#F6465D]"
                                 }`}
                               >
                                 {formatNativeAmount(
@@ -953,7 +972,7 @@ export default function HistoryLearningView() {
                                 )}
                               </div>
                               {s.account_mode === "USC" && (
-                                <div className="text-[10px] text-[#64748B]">
+                                <div className="text-[10px] text-[#71717A]">
                                   ≈ {formatIdr(Number(s.net_pnl_idr), true)}
                                 </div>
                               )}
@@ -961,21 +980,21 @@ export default function HistoryLearningView() {
                           )}
                         </div>
                         {expanded ? (
-                          <ChevronUp className="h-4 w-4 text-[#64748B]" />
+                          <ChevronUp className="h-4 w-4 text-[#71717A]" />
                         ) : (
-                          <ChevronDown className="h-4 w-4 text-[#64748B]" />
+                          <ChevronDown className="h-4 w-4 text-[#71717A]" />
                         )}
                       </div>
                     </button>
 
                     {expanded && (
-                      <div className="border-t border-white/[0.06] bg-[#07090D]/90 px-4 py-3">
+                      <div className="border-t border-[#27272A] bg-[#09090B] px-4 py-2.5">
                         {dayPlans.length === 0 ? (
-                          <div className="py-2 text-center text-xs text-[#64748B]">
+                          <div className="py-2 text-center text-xs text-[#71717A]">
                             Belum ada rencana tercatat pada hari ini.
                           </div>
                         ) : (
-                          <div className="divide-y divide-white/[0.06]">
+                          <div className="divide-y divide-[#27272A]">
                             {dayPlans.map((p) => {
                               const st = formatPlanStatusLabel(p.status);
                               const isClosed = !["PENDING", "EXECUTING"].includes(
@@ -987,24 +1006,23 @@ export default function HistoryLearningView() {
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                       <div className="flex items-center gap-2">
-                                        <span className="font-mono font-bold text-[#F8FAFC]">
+                                        <span className="font-mono font-bold text-[#FAFAFA]">
                                           Rencana #{p.plan_number}
                                         </span>
                                         <span
                                           className={`font-mono text-[11px] font-bold ${
                                             p.action === "BUY"
-                                              ? "text-[#34D399]"
-                                              : "text-[#F87171]"
+                                              ? "text-[#00C087]"
+                                              : "text-[#F6465D]"
                                           }`}
                                         >
                                           {p.action}
                                         </span>
-                                        <span className="font-mono text-[11px] text-[#64748B]">
-                                          {p.timeframe} · {Number(p.lot_size).toFixed(2)}{" "}
-                                          lot
+                                        <span className="font-mono text-[11px] text-[#71717A]">
+                                          {p.timeframe} · {Number(p.lot_size).toFixed(2)} lot
                                         </span>
                                       </div>
-                                      <div className="mt-0.5 font-mono text-[11px] text-[#64748B] tabular-nums">
+                                      <div className="mt-0.5 font-mono text-[11px] text-[#71717A] tabular-nums">
                                         Entry{" "}
                                         {Number(
                                           p.actual_mt5_entry ?? p.signal_entry
@@ -1015,7 +1033,7 @@ export default function HistoryLearningView() {
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2.5">
+                                    <div className="flex items-center gap-2">
                                       <div className="text-right font-mono tabular-nums">
                                         <div className={`text-xs font-bold ${st.cls}`}>
                                           {st.label}
@@ -1023,7 +1041,7 @@ export default function HistoryLearningView() {
                                         {!isDemo &&
                                           isClosed &&
                                           p.status !== "SKIPPED" && (
-                                            <div className="text-[11px] text-[#94A3B8]">
+                                            <div className="text-[11px] text-[#A1A1AA]">
                                               {formatNativeAmount(
                                                 s.account_mode,
                                                 {
@@ -1046,17 +1064,28 @@ export default function HistoryLearningView() {
                                           }
                                           aria-label={`Koreksi hasil rencana ${p.plan_number}`}
                                           title="Koreksi Hasil"
-                                          className="rounded-lg border border-white/[0.1] p-1.5 text-[#8F9AA9] transition-colors hover:border-[#D4A853]/50 hover:text-[#F5D08A]"
+                                          className="rounded border border-[#27272A] p-1.5 text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#FAFAFA]"
                                         >
                                           <Pencil className="h-3.5 w-3.5" />
                                         </button>
                                       )}
+
+                                      <button
+                                        type="button"
+                                        disabled={savingEdit}
+                                        onClick={() => handleDeletePlan(s, p)}
+                                        aria-label={`Hapus rencana ${p.plan_number}`}
+                                        title="Hapus Rencana"
+                                        className="rounded border border-[#27272A] p-1.5 text-[#71717A] hover:border-[#F6465D]/50 hover:text-[#F6465D]"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
                                     </div>
                                   </div>
 
                                   {isEditing && (
-                                    <div className="mt-2.5 space-y-2.5 rounded-xl border border-white/[0.08] bg-[#10141D] p-3">
-                                      <div className="text-[11px] font-semibold text-[#F5D08A]">
+                                    <div className="mt-2.5 space-y-2.5 rounded-md border border-[#27272A] bg-[#111114] p-3">
+                                      <div className="text-[11px] font-semibold text-[#FAFAFA]">
                                         Koreksi Hasil Rencana #{p.plan_number}
                                       </div>
                                       <div className="flex flex-wrap gap-1.5">
@@ -1073,10 +1102,10 @@ export default function HistoryLearningView() {
                                             key={stKey}
                                             type="button"
                                             onClick={() => setEditStatus(stKey)}
-                                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                            className={`rounded border px-2.5 py-1 text-[11px] font-semibold ${
                                               editStatus === stKey
-                                                ? "border-[#D4A853]/55 bg-[#D4A853]/15 text-[#F5D08A]"
-                                                : "border-white/[0.08] bg-[#0B0F17] text-[#8F9AA9]"
+                                                ? "border-[#2962FF] bg-[#2962FF]/15 text-white"
+                                                : "border-[#27272A] bg-[#09090B] text-[#A1A1AA]"
                                             }`}
                                           >
                                             {lbl}
@@ -1084,7 +1113,7 @@ export default function HistoryLearningView() {
                                         ))}
                                       </div>
                                       <div className="grid grid-cols-2 gap-2">
-                                        <label className="text-[10px] text-[#8F9AA9]">
+                                        <label className="text-[10px] text-[#A1A1AA]">
                                           Entry Aktual MT5
                                           <input
                                             type="number"
@@ -1093,11 +1122,11 @@ export default function HistoryLearningView() {
                                             onChange={(e) =>
                                               setEditEntryStr(e.target.value)
                                             }
-                                            className="mt-1 h-8 w-full rounded-lg border border-white/[0.1] bg-[#07090D] px-2 font-mono text-xs text-[#F8FAFC]"
+                                            className="mt-1 h-8 w-full rounded border border-[#27272A] bg-[#09090B] px-2 font-mono text-xs text-[#FAFAFA]"
                                           />
                                         </label>
                                         {editStatus === "CLOSED_MANUAL" && (
-                                          <label className="text-[10px] text-[#8F9AA9]">
+                                          <label className="text-[10px] text-[#A1A1AA]">
                                             Harga Tutup
                                             <input
                                               type="number"
@@ -1106,7 +1135,7 @@ export default function HistoryLearningView() {
                                               onChange={(e) =>
                                                 setEditExitStr(e.target.value)
                                               }
-                                              className="mt-1 h-8 w-full rounded-lg border border-white/[0.1] bg-[#07090D] px-2 font-mono text-xs text-[#F8FAFC]"
+                                              className="mt-1 h-8 w-full rounded border border-[#27272A] bg-[#09090B] px-2 font-mono text-xs text-[#FAFAFA]"
                                             />
                                           </label>
                                         )}
@@ -1115,7 +1144,7 @@ export default function HistoryLearningView() {
                                         <button
                                           type="button"
                                           onClick={() => setEditingPlanId(null)}
-                                          className="rounded-lg px-2.5 py-1 text-[11px] text-[#8F9AA9]"
+                                          className="rounded px-2.5 py-1 text-[11px] text-[#A1A1AA]"
                                         >
                                           Batal
                                         </button>
@@ -1123,7 +1152,7 @@ export default function HistoryLearningView() {
                                           type="button"
                                           disabled={savingEdit}
                                           onClick={() => handleSaveEditPlan(s, p)}
-                                          className="rounded-lg bg-[#D4A853] px-3 py-1 text-[11px] font-bold text-[#080A0E]"
+                                          className="rounded bg-[#FAFAFA] px-3 py-1 text-[11px] font-bold text-[#09090B]"
                                         >
                                           {savingEdit ? "Menyimpan..." : "Simpan Koreksi"}
                                         </button>

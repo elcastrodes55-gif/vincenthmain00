@@ -14,8 +14,8 @@ export async function GET(req: NextRequest) {
   const lot = sp.get("lot") || "0.01";
 
   const isBuy = action === "BUY";
-  const accent = isBuy ? "#10B981" : "#EF4444";
-  const accentSoft = isBuy ? "rgba(16, 185, 129, 0.14)" : "rgba(239, 68, 68, 0.14)";
+  const accent = isBuy ? "#00C087" : "#F6465D";
+  const accentSoft = isBuy ? "rgba(0, 192, 135, 0.14)" : "rgba(246, 70, 93, 0.14)";
 
   return new ImageResponse(
     (
@@ -26,16 +26,13 @@ export async function GET(req: NextRequest) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#0B0D10",
-          backgroundImage:
-            "radial-gradient(circle at 85% 15%, rgba(212, 168, 83, 0.14), transparent 55%)",
+          backgroundColor: "#09090B",
           padding: "36px 42px",
-          color: "#F8FAFC",
+          color: "#FAFAFA",
           fontFamily: "sans-serif",
-          border: "1px solid #1E242E",
+          border: "1px solid #27272A",
         }}
       >
-        {/* Top Brand + Signal Pill */}
         <div
           style={{
             display: "flex",
@@ -46,26 +43,25 @@ export async function GET(req: NextRequest) {
           <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             <div
               style={{
-                width: "44px",
-                height: "44px",
-                borderRadius: "10px",
-                border: "1.5px solid rgba(212,168,83,0.55)",
-                backgroundColor: "rgba(212,168,83,0.12)",
+                width: "40px",
+                height: "40px",
+                borderRadius: "6px",
+                backgroundColor: "#FAFAFA",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#D4A853",
-                fontSize: "20px",
-                fontWeight: 700,
+                color: "#09090B",
+                fontSize: "18px",
+                fontWeight: 800,
               }}
             >
-              Au
+              AU
             </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: "22px", fontWeight: 700, letterSpacing: "0.08em" }}>
+              <span style={{ fontSize: "22px", fontWeight: 700, letterSpacing: "0.04em" }}>
                 XAU/USD · {tf}
               </span>
-              <span style={{ fontSize: "14px", color: "#8F9AA9", marginTop: "2px" }}>
+              <span style={{ fontSize: "14px", color: "#A1A1AA", marginTop: "2px" }}>
                 AURUM · Grade {grade}
               </span>
             </div>
@@ -76,10 +72,10 @@ export async function GET(req: NextRequest) {
               display: "flex",
               alignItems: "center",
               gap: "10px",
-              borderRadius: "10px",
+              borderRadius: "6px",
               border: `1.5px solid ${accent}`,
               backgroundColor: accentSoft,
-              padding: "10px 22px",
+              padding: "8px 20px",
               fontSize: "24px",
               fontWeight: 800,
               color: accent,
@@ -90,19 +86,18 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
 
-        {/* 4 Essential MT5 Levels */}
         <div
           style={{
             display: "flex",
-            gap: "16px",
+            gap: "12px",
             marginTop: "24px",
           }}
         >
           {[
-            { label: "ENTRY", val: entry, color: "#E7C374" },
-            { label: "STOP LOSS", val: sl, color: "#F87171" },
-            { label: "TAKE PROFIT", val: tp, color: "#34D399" },
-            { label: "LOT MT5", val: lot, color: "#F8FAFC" },
+            { label: "ENTRY", val: entry, color: "#F0B90B" },
+            { label: "STOP LOSS", val: sl, color: "#F6465D" },
+            { label: "TAKE PROFIT", val: tp, color: "#00C087" },
+            { label: "LOT MT5", val: lot, color: "#FAFAFA" },
           ].map((item) => (
             <div
               key={item.label}
@@ -110,16 +105,16 @@ export async function GET(req: NextRequest) {
                 flex: 1,
                 display: "flex",
                 flexDirection: "column",
-                backgroundColor: "#101318",
-                border: "1px solid #1E242E",
-                borderRadius: "12px",
-                padding: "18px 20px",
+                backgroundColor: "#111114",
+                border: "1px solid #27272A",
+                borderRadius: "6px",
+                padding: "16px 18px",
               }}
             >
               <span
                 style={{
-                  fontSize: "13px",
-                  color: "#64748B",
+                  fontSize: "12px",
+                  color: "#71717A",
                   letterSpacing: "0.08em",
                   fontWeight: 600,
                 }}
@@ -128,7 +123,7 @@ export async function GET(req: NextRequest) {
               </span>
               <span
                 style={{
-                  fontSize: "28px",
+                  fontSize: "26px",
                   fontWeight: 700,
                   color: item.color,
                   marginTop: "8px",
@@ -140,19 +135,18 @@ export async function GET(req: NextRequest) {
           ))}
         </div>
 
-        {/* Bottom Quiet Footer */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             fontSize: "14px",
-            color: "#64748B",
+            color: "#71717A",
             marginTop: "20px",
           }}
         >
           <span>Ketuk untuk membuka rencana aktif di MT5</span>
-          <span style={{ color: "#D4A853", fontWeight: 600 }}>Buka Rencana →</span>
+          <span style={{ color: "#FAFAFA", fontWeight: 600 }}>Buka Rencana →</span>
         </div>
       </div>
     ),

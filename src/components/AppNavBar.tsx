@@ -55,28 +55,26 @@ export default function AppNavBar({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#080B10]/90 pt-[env(safe-area-inset-top)] shadow-[0_8px_30px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-[#27272A] bg-[#09090B] pt-[env(safe-area-inset-top)]">
         <div
-          className={`mx-auto flex h-14 w-full items-center justify-between gap-3 px-3 sm:px-5 ${
+          className={`mx-auto flex h-12 w-full items-center justify-between gap-3 px-3 sm:px-4 ${
             fullWidth ? "max-w-none" : "max-w-6xl"
           }`}
         >
-          {/* Left: Brand Emblem + Live XAU/USD Ticker */}
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-            <Link href="/" className="group flex shrink-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#D4A853]/45 bg-gradient-to-br from-[#D4A853]/20 via-[#D4A853]/10 to-transparent font-mono text-xs font-bold text-[#F5D08A] shadow-[0_0_20px_rgba(212,168,83,0.12)] transition-all group-hover:border-[#D4A853]/75">
-                Au
+          {/* Left: Stark Institutional Wordmark + Live XAU/USD Spot Ticker */}
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href="/" className="group flex shrink-0 items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#FAFAFA] font-mono text-[11px] font-bold tracking-tight text-[#09090B]">
+                AU
               </div>
-              <div className="flex flex-col leading-tight">
-                <span className="text-sm font-semibold tracking-[0.12em] text-[#F8FAFC]">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[13px] font-bold tracking-[0.06em] text-[#FAFAFA]">
                   AURUM
                 </span>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-[#64748B]">
+                <span className="hidden items-center gap-1.5 font-mono text-[10px] text-[#71717A] sm:inline-flex">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      streamLive
-                        ? "bg-[#10B981] shadow-[0_0_8px_#10B981]"
-                        : "animate-pulse bg-[#D4A853]"
+                      streamLive ? "bg-[#00C087]" : "animate-pulse bg-[#F0B90B]"
                     }`}
                   />
                   <span className="tabular-nums">{wibTime || "WIB"}</span>
@@ -86,21 +84,21 @@ export default function AppNavBar({
 
             {typeof livePrice === "number" && livePrice > 0 && (
               <>
-                <div className="h-6 w-px shrink-0 bg-white/[0.08]" />
-                <div className="flex min-w-0 items-baseline gap-2.5">
-                  <div className="flex flex-col leading-none">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+                <div className="h-5 w-px shrink-0 bg-[#27272A]" />
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="hidden font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A] sm:inline">
                       XAU/USD
                     </span>
                     <span
                       key={`${livePrice}-${tickDir}`}
                       data-testid="live-spot-price"
-                      className={`mt-0.5 font-mono text-base font-bold tabular-nums tracking-tight sm:text-lg ${
+                      className={`font-mono text-sm font-semibold tabular-nums tracking-tight sm:text-[15px] ${
                         tickDir === "up"
-                          ? "flash-up text-[#F8FAFC]"
+                          ? "flash-up text-[#FAFAFA]"
                           : tickDir === "down"
-                            ? "flash-down text-[#F8FAFC]"
-                            : "text-[#F8FAFC]"
+                            ? "flash-down text-[#FAFAFA]"
+                            : "text-[#FAFAFA]"
                       }`}
                     >
                       {livePrice.toLocaleString("en-US", {
@@ -112,10 +110,8 @@ export default function AppNavBar({
 
                   {hasChange && (
                     <span
-                      className={`hidden whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums sm:inline-block ${
-                        isPositive
-                          ? "border-[#10B981]/25 bg-[#10B981]/10 text-[#34D399]"
-                          : "border-[#EF4444]/25 bg-[#EF4444]/10 text-[#F87171]"
+                      className={`hidden whitespace-nowrap font-mono text-[11px] font-medium tabular-nums sm:inline-block ${
+                        isPositive ? "text-[#00C087]" : "text-[#F6465D]"
                       }`}
                     >
                       {isPositive ? "+" : ""}
@@ -128,10 +124,10 @@ export default function AppNavBar({
             )}
           </div>
 
-          {/* Center: Elevated 3-Tab Segmented Nav (Desktop) */}
+          {/* Center: Crisp TradingView-Style Underline Tabs (Desktop) */}
           <nav
             aria-label="Navigasi utama"
-            className="hidden items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0E121A] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] md:flex"
+            className="hidden h-full items-stretch gap-1 md:flex"
           >
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active =
@@ -140,24 +136,27 @@ export default function AppNavBar({
                 <Link
                   key={href}
                   href={href}
-                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                  className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-gradient-to-b from-[#1E2636] to-[#151B27] text-[#F8FAFC] shadow-[0_2px_10px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "text-[#8F9AA9] hover:text-[#E6EAF0]"
+                      ? "text-[#FAFAFA]"
+                      : "text-[#A1A1AA] hover:text-[#FAFAFA]"
                   }`}
                 >
                   <Icon
                     className={`h-3.5 w-3.5 ${
-                      active ? "text-[#D4A853]" : "text-[#64748B]"
+                      active ? "text-[#2962FF]" : "text-[#71717A]"
                     }`}
                   />
                   <span>{label}</span>
+                  {active && (
+                    <span className="absolute inset-x-1.5 bottom-0 h-[2px] bg-[#2962FF]" />
+                  )}
                 </Link>
               );
             })}
           </nav>
 
-          {/* Right Slot + Global Notification Settings Bell */}
+          {/* Right Slot + Quiet Alert Control */}
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
@@ -165,13 +164,18 @@ export default function AppNavBar({
               data-testid="open-notif-settings-btn"
               aria-label="Pengaturan notifikasi dan suara"
               title="Notifikasi Push & Suara"
-              className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-all ${
-                soundOn
-                  ? "border-[#D4A853]/35 bg-[#D4A853]/10 text-[#F5D08A] hover:border-[#D4A853]/60"
-                  : "border-white/[0.08] bg-[#10141D] text-[#8F9AA9] hover:text-[#E6EAF0]"
-              }`}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-[#27272A] bg-[#111114] px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#FAFAFA]"
             >
-              {soundOn ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+              <span className="relative flex items-center">
+                {soundOn ? (
+                  <Bell className="h-3.5 w-3.5 text-[#FAFAFA]" />
+                ) : (
+                  <BellOff className="h-3.5 w-3.5 text-[#71717A]" />
+                )}
+                {soundOn && (
+                  <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-[#00C087]" />
+                )}
+              </span>
               <span className="hidden lg:inline">Notif</span>
             </button>
             {rightSlot}
@@ -179,10 +183,10 @@ export default function AppNavBar({
         </div>
       </header>
 
-      {/* Mobile Bottom 3-Tab Navigation (Glass Dock) */}
+      {/* Mobile Bottom 3-Tab Bar (Flat Carbon Dock) */}
       <nav
         aria-label="Navigasi mobile"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#080B10]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#27272A] bg-[#09090B] pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="grid grid-cols-3">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
@@ -192,14 +196,16 @@ export default function AppNavBar({
               <Link
                 key={href}
                 href={href}
-                className={`relative flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                  active ? "text-[#F5D08A]" : "text-[#8F9AA9]"
+                className={`relative flex min-h-[54px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+                  active ? "text-[#FAFAFA]" : "text-[#71717A]"
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 h-0.5 w-10 rounded-full bg-[#D4A853]" />
+                  <span className="absolute top-0 inset-x-4 h-[2px] bg-[#2962FF]" />
                 )}
-                <Icon className="h-4 w-4" />
+                <Icon
+                  className={`h-4 w-4 ${active ? "text-[#2962FF]" : "text-[#71717A]"}`}
+                />
                 <span>{label}</span>
               </Link>
             );

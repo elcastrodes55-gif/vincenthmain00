@@ -67,7 +67,7 @@ export default function AuditDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Statistik Performa Historis"
@@ -75,15 +75,14 @@ export default function AuditDrawer({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-xl flex-col border-l border-white/[0.1] bg-[#0A0D13] shadow-2xl"
+        className="flex h-full w-full max-w-xl flex-col border-l border-[#27272A] bg-[#09090B] shadow-2xl"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#27272A] bg-[#111114] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">
+            <h2 className="text-sm font-semibold text-[#FAFAFA]">
               Statistik Performa XAU/USD
             </h2>
-            <p className="mt-0.5 text-xs text-[#64748B]">
+            <p className="mt-0.5 text-xs text-[#71717A]">
               Rekam jejak sinyal historis termasuk biaya spread (tekan Esc untuk tutup)
             </p>
           </div>
@@ -91,51 +90,49 @@ export default function AuditDrawer({
             type="button"
             onClick={onClose}
             aria-label="Tutup panel statistik"
-            className="rounded-lg border border-white/[0.1] p-1.5 text-[#8F9AA9] transition-colors hover:border-white/20 hover:text-[#F8FAFC]"
+            className="rounded-md border border-[#27272A] p-1.5 text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#FAFAFA]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {/* 1. Active Chart Timeframe Performance */}
           {bt && analysis && (
-            <section className="aurum-card rounded-2xl p-4">
+            <section className="rounded-md border border-[#27272A] bg-[#111114] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#F1F5F9]">
+                <span className="text-xs font-semibold text-[#FAFAFA]">
                   Timeframe Aktif ({analysis.timeframe})
                 </span>
-                <span className="font-mono text-[11px] text-[#64748B]">
+                <span className="font-mono text-[11px] text-[#71717A]">
                   Spread ${bt.spreadAssumedUsd.toFixed(2)}
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 font-mono tabular-nums sm:grid-cols-6">
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="font-sans text-[10px] text-[#64748B]">Sinyal</div>
-                  <div className="mt-0.5 text-xs font-bold text-[#F8FAFC]">
+              <div className="grid grid-cols-3 gap-px overflow-hidden rounded border border-[#27272A] bg-[#27272A] font-mono tabular-nums sm:grid-cols-6">
+                <div className="bg-[#09090B] p-2">
+                  <div className="font-sans text-[10px] text-[#71717A]">Sinyal</div>
+                  <div className="mt-0.5 text-xs font-bold text-[#FAFAFA]">
                     {bt.totalTrades}
                   </div>
                 </div>
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="font-sans text-[10px] text-[#64748B]">Win Rate</div>
+                <div className="bg-[#09090B] p-2">
+                  <div className="font-sans text-[10px] text-[#71717A]">Win Rate</div>
                   <div
                     className={`mt-0.5 text-xs font-bold ${
-                      bt.winRate >= 50 ? "text-[#34D399]" : "text-[#CBD5E1]"
+                      bt.winRate >= 50 ? "text-[#00C087]" : "text-[#FAFAFA]"
                     }`}
                   >
                     {bt.winRate}%
                   </div>
                 </div>
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="font-sans text-[10px] text-[#64748B]">Hit TP1</div>
-                  <div className="mt-0.5 text-xs font-bold text-[#CBD5E1]">
+                <div className="bg-[#09090B] p-2">
+                  <div className="font-sans text-[10px] text-[#71717A]">Hit TP1</div>
+                  <div className="mt-0.5 text-xs font-bold text-[#FAFAFA]">
                     {bt.tp1HitRate}%
                   </div>
                 </div>
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="flex items-center font-sans text-[10px] text-[#64748B]">
+                <div className="bg-[#09090B] p-2">
+                  <div className="flex items-center font-sans text-[10px] text-[#71717A]">
                     <span>PF</span>
                     <InfoTooltip
                       term="Profit Factor (PF)"
@@ -145,14 +142,14 @@ export default function AuditDrawer({
                   </div>
                   <div
                     className={`mt-0.5 text-xs font-bold ${
-                      bt.profitFactor >= 1.2 ? "text-[#34D399]" : "text-[#E7C374]"
+                      bt.profitFactor >= 1.2 ? "text-[#00C087]" : "text-[#F0B90B]"
                     }`}
                   >
                     {bt.profitFactor.toFixed(2)}
                   </div>
                 </div>
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="flex items-center font-sans text-[10px] text-[#64748B]">
+                <div className="bg-[#09090B] p-2">
+                  <div className="flex items-center font-sans text-[10px] text-[#71717A]">
                     <span>Net R</span>
                     <InfoTooltip
                       term="Net R (Hasil Bersih)"
@@ -162,15 +159,15 @@ export default function AuditDrawer({
                   </div>
                   <div
                     className={`mt-0.5 text-xs font-bold ${
-                      bt.totalR >= 0 ? "text-[#34D399]" : "text-[#F87171]"
+                      bt.totalR >= 0 ? "text-[#00C087]" : "text-[#F6465D]"
                     }`}
                   >
                     {bt.totalR >= 0 ? "+" : ""}
                     {bt.totalR.toFixed(1)}R
                   </div>
                 </div>
-                <div className="aurum-subcard rounded-xl p-2">
-                  <div className="flex items-center font-sans text-[10px] text-[#64748B]">
+                <div className="bg-[#09090B] p-2">
+                  <div className="flex items-center font-sans text-[10px] text-[#71717A]">
                     <span>Max DD</span>
                     <InfoTooltip
                       term="Max Drawdown (Max DD)"
@@ -178,22 +175,21 @@ export default function AuditDrawer({
                       align="right"
                     />
                   </div>
-                  <div className="mt-0.5 text-xs font-bold text-[#F87171]">
+                  <div className="mt-0.5 text-xs font-bold text-[#F6465D]">
                     -{bt.maxDrawdownR.toFixed(1)}R
                   </div>
                 </div>
               </div>
 
-              {/* Small-sample PF note when < 5 signals */}
               {bt.totalTrades < 5 && (
-                <p className="mt-2.5 text-[11px] leading-relaxed text-[#8F9AA9]">
+                <p className="mt-2.5 text-[11px] leading-relaxed text-[#A1A1AA]">
                   Catatan: Baru terdapat {bt.totalTrades} sinyal pada rentang chart aktif — angka PF tinggi (seperti 9.99) wajar muncul saat jumlah sampel masih sedikit (&lt; 5 sinyal) tanpa kekalahan.
                 </p>
               )}
 
               {svgPoints && (
-                <div className="aurum-subcard mt-3 rounded-xl p-3">
-                  <div className="mb-1.5 text-[11px] text-[#64748B]">
+                <div className="mt-3 rounded border border-[#27272A] bg-[#09090B] p-3">
+                  <div className="mb-1.5 text-[11px] text-[#71717A]">
                     Kurva Pertumbuhan (R)
                   </div>
                   <svg viewBox="0 0 520 96" className="h-24 w-full overflow-visible">
@@ -202,13 +198,13 @@ export default function AuditDrawer({
                       y1={zeroY}
                       x2="520"
                       y2={zeroY}
-                      stroke="#2A3342"
+                      stroke="#27272A"
                       strokeDasharray="3 3"
                       strokeWidth="1"
                     />
                     <polyline
                       fill="none"
-                      stroke={bt.totalR >= 0 ? "#10B981" : "#EF4444"}
+                      stroke={bt.totalR >= 0 ? "#00C087" : "#F6465D"}
                       strokeWidth="2"
                       points={svgPoints}
                     />
@@ -217,9 +213,9 @@ export default function AuditDrawer({
               )}
 
               {bt.recentTrades.length > 0 && (
-                <div className="aurum-subcard mt-3 overflow-x-auto rounded-xl">
+                <div className="mt-3 overflow-x-auto rounded border border-[#27272A] bg-[#09090B]">
                   <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                    <thead className="border-b border-white/[0.06] font-sans text-[10px] text-[#64748B]">
+                    <thead className="border-b border-[#27272A] font-sans text-[10px] text-[#71717A]">
                       <tr>
                         <th className="px-3 py-2">Waktu (WIB)</th>
                         <th className="px-2 py-2">Arah</th>
@@ -233,32 +229,32 @@ export default function AuditDrawer({
                       {bt.recentTrades.slice(0, 8).map((t) => (
                         <tr
                           key={t.id}
-                          className="border-b border-white/[0.04] last:border-b-0"
+                          className="border-b border-[#27272A]/60 last:border-b-0"
                         >
-                          <td className="px-3 py-2 text-[#8F9AA9]">
+                          <td className="px-3 py-2 text-[#A1A1AA]">
                             {formatDateShort(t.time)}
                           </td>
                           <td className="px-2 py-2">
                             <span
                               className={
                                 t.action === "BUY"
-                                  ? "font-bold text-[#34D399]"
-                                  : "font-bold text-[#F87171]"
+                                  ? "font-bold text-[#00C087]"
+                                  : "font-bold text-[#F6465D]"
                               }
                             >
                               {t.action}
                             </span>
                           </td>
-                          <td className="px-2 py-2 text-[#E6EAF0]">{t.entry.toFixed(2)}</td>
-                          <td className="px-2 py-2 text-[#F87171]">{t.stopLoss.toFixed(2)}</td>
-                          <td className="px-2 py-2 text-[#34D399]">{t.tp2.toFixed(2)}</td>
+                          <td className="px-2 py-2 text-[#FAFAFA]">{t.entry.toFixed(2)}</td>
+                          <td className="px-2 py-2 text-[#F6465D]">{t.stopLoss.toFixed(2)}</td>
+                          <td className="px-2 py-2 text-[#00C087]">{t.tp2.toFixed(2)}</td>
                           <td
                             className={`px-3 py-2 text-right font-bold ${
                               t.outcome === "OPEN"
-                                ? "text-[#E7C374]"
+                                ? "text-[#F0B90B]"
                                 : (t.realizedR ?? 0) >= 0
-                                  ? "text-[#34D399]"
-                                  : "text-[#F87171]"
+                                  ? "text-[#00C087]"
+                                  : "text-[#F6465D]"
                             }`}
                           >
                             {t.outcome === "OPEN"
@@ -274,22 +270,21 @@ export default function AuditDrawer({
             </section>
           )}
 
-          {/* 2. Multi-Year Benchmark with clear +36.58R explanation */}
-          <section className="aurum-card rounded-2xl p-4">
+          <section className="rounded-md border border-[#27272A] bg-[#111114] p-4">
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#F1F5F9]">
+              <span className="text-xs font-semibold text-[#FAFAFA]">
                 Uji Historis Multi-Tahun
               </span>
-              <span className="font-mono text-xs font-bold text-[#34D399]">
+              <span className="font-mono text-xs font-bold text-[#00C087]">
                 Total +{totalBenchmarkR.toFixed(2)}R
               </span>
             </div>
-            <p className="mb-3 text-[11px] leading-relaxed text-[#64748B]">
+            <p className="mb-3 text-[11px] leading-relaxed text-[#71717A]">
               Total +{totalBenchmarkR.toFixed(2)}R adalah akumulasi Net R dari seluruh periode uji di bawah (dengan +36.58R khusus dari porsi data uji luar sampel).
             </p>
-            <div className="aurum-subcard overflow-x-auto rounded-xl">
+            <div className="overflow-x-auto rounded border border-[#27272A] bg-[#09090B]">
               <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                <thead className="border-b border-white/[0.06] font-sans text-[10px] text-[#64748B]">
+                <thead className="border-b border-[#27272A] font-sans text-[10px] text-[#71717A]">
                   <tr>
                     <th className="px-3 py-2">Periode</th>
                     <th className="px-2 py-2">TF</th>
@@ -303,14 +298,14 @@ export default function AuditDrawer({
                   {WALK_FORWARD_BENCHMARKS.map((row) => (
                     <tr
                       key={`${row.dataset}-${row.timeframe}`}
-                      className="border-b border-white/[0.04] last:border-b-0"
+                      className="border-b border-[#27272A]/60 last:border-b-0"
                     >
-                      <td className="px-3 py-2 text-[#CBD5E1]">{row.dataset}</td>
-                      <td className="px-2 py-2 text-[#E7C374]">{row.timeframe}</td>
-                      <td className="px-2 py-2 text-[#8F9AA9]">{row.trades}</td>
-                      <td className="px-2 py-2 text-[#E6EAF0]">{row.winRate.toFixed(1)}%</td>
-                      <td className="px-2 py-2 text-[#34D399]">{row.profitFactor.toFixed(2)}</td>
-                      <td className="px-3 py-2 text-right font-bold text-[#34D399]">
+                      <td className="px-3 py-2 text-[#D4D4D8]">{row.dataset}</td>
+                      <td className="px-2 py-2 text-[#FAFAFA]">{row.timeframe}</td>
+                      <td className="px-2 py-2 text-[#A1A1AA]">{row.trades}</td>
+                      <td className="px-2 py-2 text-[#FAFAFA]">{row.winRate.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-[#00C087]">{row.profitFactor.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-right font-bold text-[#00C087]">
                         +{row.totalR.toFixed(2)}R
                       </td>
                     </tr>
@@ -320,14 +315,13 @@ export default function AuditDrawer({
             </div>
           </section>
 
-          {/* 3. S/R Zone Reliability */}
-          <section className="aurum-card rounded-2xl p-4">
-            <div className="mb-2.5 text-xs font-semibold text-[#F1F5F9]">
+          <section className="rounded-md border border-[#27272A] bg-[#111114] p-4">
+            <div className="mb-2.5 text-xs font-semibold text-[#FAFAFA]">
               Akurasi Area Support & Resistance
             </div>
-            <div className="aurum-subcard overflow-x-auto rounded-xl">
+            <div className="overflow-x-auto rounded border border-[#27272A] bg-[#09090B]">
               <table className="w-full text-left font-mono text-[11px] tabular-nums">
-                <thead className="border-b border-white/[0.06] font-sans text-[10px] text-[#64748B]">
+                <thead className="border-b border-[#27272A] font-sans text-[10px] text-[#71717A]">
                   <tr>
                     <th className="px-3 py-2">Periode</th>
                     <th className="px-2 py-2">Sentuhan</th>
@@ -339,14 +333,14 @@ export default function AuditDrawer({
                   {SR_ZONE_EMPIRICAL_AUDIT.map((r) => (
                     <tr
                       key={r.dataset}
-                      className="border-b border-white/[0.04] last:border-b-0"
+                      className="border-b border-[#27272A]/60 last:border-b-0"
                     >
-                      <td className="px-3 py-2 text-[#CBD5E1]">{r.dataset}</td>
-                      <td className="px-2 py-2 text-[#8F9AA9]">
+                      <td className="px-3 py-2 text-[#D4D4D8]">{r.dataset}</td>
+                      <td className="px-2 py-2 text-[#A1A1AA]">
                         {r.touchesAudited.toLocaleString("id-ID")}
                       </td>
-                      <td className="px-2 py-2 text-[#E6EAF0]">{r.bounceRate.toFixed(1)}%</td>
-                      <td className="px-3 py-2 text-right font-bold text-[#34D399]">
+                      <td className="px-2 py-2 text-[#FAFAFA]">{r.bounceRate.toFixed(1)}%</td>
+                      <td className="px-3 py-2 text-right font-bold text-[#00C087]">
                         +{r.edgePct.toFixed(1)}%
                       </td>
                     </tr>
@@ -356,7 +350,7 @@ export default function AuditDrawer({
             </div>
           </section>
 
-          <p className="text-[11px] leading-relaxed text-[#64748B]">
+          <p className="text-[11px] leading-relaxed text-[#71717A]">
             Performa historis bukan jaminan hasil di masa depan. Selalu terapkan manajemen risiko yang disiplin pada setiap posisi.
           </p>
         </div>

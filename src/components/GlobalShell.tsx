@@ -15,7 +15,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-const INSTALL_DISMISSED_KEY = "aurum_pwa_install_dismissed";
+const INSTALL_DISSED_KEY = "aurum_pwa_install_dismissed";
 
 export default function GlobalShell() {
   const [activePill, setActivePill] = useState<InAppNotificationEvent | null>(null);
@@ -23,7 +23,6 @@ export default function GlobalShell() {
   const [showIosGuide, setShowIosGuide] = useState(false);
   const [installDismissed, setInstallDismissed] = useState(true);
 
-  // Register Service Worker & listen to foreground push relays
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -57,7 +56,6 @@ export default function GlobalShell() {
     }
   }, []);
 
-  // Subscribe to In-App Apple-style Floating Pill notifications
   useEffect(() => {
     let hideTimer: ReturnType<typeof setTimeout> | null = null;
     const unsub = subscribeInAppNotifications((ev) => {
@@ -76,13 +74,12 @@ export default function GlobalShell() {
     };
   }, []);
 
-  // Subtle PWA Install Banner detection (Android/Chrome/Desktop + iOS Safari)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    const dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY) === "1";
+    const dismissed = localStorage.getItem(INSTALL_DISSED_KEY) === "1";
 
     if (isStandalone || dismissed) {
       setInstallDismissed(true);
@@ -111,7 +108,7 @@ export default function GlobalShell() {
     setInstallDismissed(true);
     setInstallEvent(null);
     setShowIosGuide(false);
-    localStorage.setItem(INSTALL_DISMISSED_KEY, "1");
+    localStorage.setItem(INSTALL_DISSED_KEY, "1");
   };
 
   const triggerInstall = async () => {
@@ -125,23 +122,23 @@ export default function GlobalShell() {
 
   const dotColor =
     activePill?.kind === "SIGNAL"
-      ? "#10B981"
+      ? "#00C087"
       : activePill?.kind === "SL_PLUS" || activePill?.kind === "BE_PLUS"
-        ? "#D4A853"
+        ? "#F0B90B"
         : activePill?.kind === "HIT"
-          ? "#34D399"
-          : "#94A3B8";
+          ? "#00C087"
+          : "#2962FF";
 
   const borderTone =
     activePill?.kind === "SIGNAL"
-      ? "border-[#10B981]/40"
+      ? "border-[#00C087]/50"
       : activePill?.kind === "SL_PLUS" || activePill?.kind === "BE_PLUS"
-        ? "border-[#D4A853]/45"
-        : "border-white/15";
+        ? "border-[#F0B90B]/50"
+        : "border-[#3F3F46]";
 
   return (
     <>
-      {/* === LAYER 2: APPLE-STYLE FROSTED DARK GLASS FLOATING PILL === */}
+      {/* === FLOATING NOTIFICATION PILL (Carbon Institutional Style) === */}
       {activePill && (
         <div
           role="status"
@@ -150,12 +147,11 @@ export default function GlobalShell() {
           className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-3 pt-[env(safe-area-inset-top)]"
         >
           <div
-            className={`pill-spring-in pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-2xl border bg-[#0E121B]/92 px-3.5 py-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl ${borderTone}`}
+            className={`pill-spring-in pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-lg border bg-[#111114]/95 px-3.5 py-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.75)] backdrop-blur-md ${borderTone}`}
           >
-            {/* Subtle glowing status dot */}
             <span className="relative flex h-2.5 w-2.5 shrink-0">
               <span
-                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-50"
+                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-45"
                 style={{ backgroundColor: dotColor }}
               />
               <span
@@ -164,13 +160,12 @@ export default function GlobalShell() {
               />
             </span>
 
-            {/* Concise 2-line content */}
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-semibold text-[#F8FAFC]">
+              <div className="truncate text-xs font-semibold text-[#FAFAFA]">
                 {activePill.title}
               </div>
               {activePill.subtitle && (
-                <div className="mt-0.5 truncate font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                <div className="mt-0.5 truncate font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                   {activePill.subtitle}
                 </div>
               )}
@@ -180,7 +175,7 @@ export default function GlobalShell() {
               <Link
                 href={activePill.actionHref}
                 onClick={() => setActivePill(null)}
-                className="flex shrink-0 items-center gap-1 rounded-full bg-[#D4A853] px-3 py-1.5 text-[11px] font-semibold text-[#090B0E] transition-colors hover:bg-[#E7C374]"
+                className="flex shrink-0 items-center gap-1 rounded-md bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-semibold text-[#09090B] transition-colors hover:bg-[#E4E4E7]"
               >
                 <span>{activePill.actionLabel ?? "Buka"}</span>
                 <ArrowUpRight className="h-3 w-3" />
@@ -191,7 +186,7 @@ export default function GlobalShell() {
               type="button"
               onClick={() => setActivePill(null)}
               aria-label="Tutup notifikasi"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-white/5 hover:text-[#E6EAF0]"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#71717A] transition-colors hover:bg-[#18181B] hover:text-[#FAFAFA]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -199,35 +194,35 @@ export default function GlobalShell() {
         </div>
       )}
 
-      {/* === SUBTLE, DISMISSIBLE PWA INSTALL PROMPT === */}
+      {/* === SUBTLE PWA INSTALL BANNER === */}
       {!installDismissed && (installEvent || showIosGuide) && (
         <div
           data-testid="pwa-install-banner"
-          className="fixed right-3 bottom-[68px] left-3 z-40 mx-auto max-w-md rounded-2xl border border-[#D4A853]/30 bg-[#10141E]/95 px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.6)] backdrop-blur-xl md:right-5 md:bottom-5 md:left-auto md:w-80"
+          className="fixed right-3 bottom-[68px] left-3 z-40 mx-auto max-w-md rounded-lg border border-[#27272A] bg-[#111114] px-4 py-3 shadow-[0_14px_36px_rgba(0,0,0,0.7)] md:right-5 md:bottom-5 md:left-auto md:w-80"
         >
           <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4A853]/45 bg-[#D4A853]/12 font-mono text-xs font-bold text-[#D4A853]">
-              Au
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#FAFAFA] font-mono text-[11px] font-bold text-[#09090B]">
+              AU
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[#F8FAFC]">
+              <div className="text-xs font-semibold text-[#FAFAFA]">
                 Pasang AURUM di Layar Utama
               </div>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-[#8F9AA9]">
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[#A1A1AA]">
                 {showIosGuide ? (
                   <>
-                    Ketuk ikon <Share className="inline h-3 w-3 text-[#D4A853]" /> lalu pilih{" "}
-                    <strong className="text-[#CBD5E1]">Tambah ke Layar Utama</strong> agar notifikasi push & tampilan penuh aktif.
+                    Ketuk ikon <Share className="inline h-3 w-3 text-[#2962FF]" /> lalu pilih{" "}
+                    <strong className="text-[#FAFAFA]">Tambah ke Layar Utama</strong> agar notifikasi push & layar penuh aktif.
                   </>
                 ) : (
-                  "Tampil layar penuh seperti aplikasi asli dengan notifikasi sinyal latar belakang."
+                  "Tampil layar penuh dengan notifikasi sinyal latar belakang."
                 )}
               </p>
               {installEvent && (
                 <button
                   type="button"
                   onClick={triggerInstall}
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#D4A853] px-3 py-1.5 text-[11px] font-semibold text-[#090B0E] transition-colors hover:bg-[#E7C374]"
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-md bg-[#FAFAFA] px-3 py-1.5 text-[11px] font-semibold text-[#09090B] transition-colors hover:bg-[#E4E4E7]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Install Aplikasi</span>
@@ -238,7 +233,7 @@ export default function GlobalShell() {
               type="button"
               onClick={dismissInstall}
               aria-label="Tutup ajakan install"
-              className="rounded-lg p-1 text-[#64748B] hover:text-[#E6EAF0]"
+              className="rounded p-1 text-[#71717A] hover:text-[#FAFAFA]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

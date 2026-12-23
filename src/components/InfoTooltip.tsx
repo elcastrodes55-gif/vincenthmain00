@@ -9,10 +9,6 @@ interface InfoTooltipProps {
   align?: "left" | "right" | "center";
 }
 
-/**
- * Beginner-friendly tap/hover `?` tooltip explaining trading terminology
- * in simple, calm Bahasa Indonesia.
- */
 export default function InfoTooltip({
   term,
   explanation,
@@ -60,7 +56,7 @@ export default function InfoTooltip({
           setOpen((v) => !v);
         }}
         aria-label={`Penjelasan ${term}`}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-[#64748B] transition-colors hover:text-[#D4A853] focus:outline-none"
+        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-[#71717A] transition-colors hover:text-[#FAFAFA] focus:outline-none"
       >
         <HelpCircle className="h-3.5 w-3.5" />
       </button>
@@ -68,9 +64,9 @@ export default function InfoTooltip({
       {open && (
         <span
           role="tooltip"
-          className={`absolute bottom-full z-50 mb-2 w-60 rounded-xl border border-white/12 bg-[#121722]/95 p-3 text-left font-sans text-[11px] font-normal leading-relaxed text-[#CBD5E1] shadow-2xl backdrop-blur-xl ${posClass}`}
+          className={`absolute bottom-full z-50 mb-2 w-60 rounded-md border border-[#3F3F46] bg-[#18181B] p-2.5 text-left font-sans text-[11px] font-normal leading-relaxed text-[#D4D4D8] shadow-xl ${posClass}`}
         >
-          <span className="mb-1 block font-semibold text-[#F5D08A]">{term}</span>
+          <span className="mb-1 block font-semibold text-[#FAFAFA]">{term}</span>
           <span>{explanation}</span>
         </span>
       )}

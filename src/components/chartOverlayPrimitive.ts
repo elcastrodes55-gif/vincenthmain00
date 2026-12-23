@@ -19,6 +19,8 @@ export interface ChartOverlayData {
   visibility: OverlayVisibility;
   focusedZoneId: string | null;
   lastBarTime: number | null;
+  /** Exact candle interval in seconds (used to snap signalTime cleanly to a real bar) */
+  barStepSeconds?: number;
   /** When true (Guided Trading), render only 1 ENTRY, 1 SL, and 1 single TP line (plus optional SL+) */
   singleTpOnly?: boolean;
   recommendedSlPlus?: number | null;
@@ -34,6 +36,12 @@ interface PlanBoxGeometry {
   yTp3: number | null;
 }
 
+/**
+ * Anchors the Entry/SL/TP position box STRICTLY to the candlestick's true time coordinate
+ * on the chart's timeScale (just like TradingView's Long/Short Position tool).
+ * When the user pans or zooms the chart, the box and its labels stay glued to their
+ * candles and naturally scroll off-screen — NEVER floating with the viewport!
+ */
 function computePlanGeometry(
   chart: IChartApi | null,
   series: ISeriesApi<SeriesType, Time>,
@@ -41,7 +49,7 @@ function computePlanGeometry(
   W: number
 ): PlanBoxGeometry | null {
   const plan = data.tradePlan;
-  if (!data.visibility.tradePlan || !plan || plan.direction === 0) return null;
+  if (!chart || !data.visibility.tradePlan || !plan || plan.direction === 0) return null;
 
   const yEntry = series.priceToCoordinate(plan.entry);
   const ySl = series.priceToCoordinate(plan.stopLoss);
@@ -51,36 +59,53 @@ function computePlanGeometry(
   const yTp1 = series.priceToCoordinate(plan.tp1);
   const yTp3 = series.priceToCoordinate(plan.tp3);
 
-  // Anchor box cleanly to signal candle (for active signal) or right after latest bar (for standby plan)
-  let anchorX = Math.floor(W * 0.72);
-  if (chart) {
-    const refTime =
+  const timeScale = chart.timeScale();
+  const stepSec = Math.max(60, data.barStepSeconds ?? 900);
+  const rawRefTime =
+    plan.status === "ACTIVE_SIGNAL"
+      ? plan.signalTime
+      : (data.lastBarTime ?? plan.signalTime);
+
+  // Snap timestamp to the exact candle bar open time so timeToCoordinate hits the real bar
+  const snappedRefTime = Math.floor(rawRefTime / stepSec) * stepSec;
+
+  // Estimate current pixel spacing per bar from the chart's live zoom level
+  const barSpacing = Math.max(3, timeScale.options().barSpacing || 8);
+
+  let anchorX: number | null = null;
+  const directCoord = timeScale.timeToCoordinate(snappedRefTime as UTCTimestamp);
+  if (directCoord !== null) {
+    anchorX =
       plan.status === "ACTIVE_SIGNAL"
-        ? plan.signalTime
-        : (data.lastBarTime ?? plan.signalTime);
-    const coord = chart.timeScale().timeToCoordinate(refTime as UTCTimestamp);
-    if (coord !== null) {
-      anchorX =
-        plan.status === "ACTIVE_SIGNAL"
-          ? Math.round(coord)
-          : Math.round(coord) + 10;
+        ? Math.round(directCoord)
+        : Math.round(directCoord + barSpacing * 1.2);
+  } else if (data.lastBarTime !== null) {
+    // Fallback strictly relative to the last candle's true coordinate (still moves 1:1 on pan/zoom!)
+    const lastSnapped = Math.floor(data.lastBarTime / stepSec) * stepSec;
+    const lastCoord = timeScale.timeToCoordinate(lastSnapped as UTCTimestamp);
+    if (lastCoord !== null) {
+      const barOffset = (snappedRefTime - lastSnapped) / stepSec;
+      anchorX = Math.round(lastCoord + barOffset * barSpacing);
     }
   }
 
-  // Keep box neatly inside right half and leave clear lane on far-right for S/R pills if needed
-  const boxRight = W - 8;
-  const minWidth = 148;
-  const boxLeft = Math.max(
-    Math.floor(W * 0.45),
-    Math.min(boxRight - minWidth, anchorX)
-  );
+  if (anchorX === null || !Number.isFinite(anchorX)) return null;
+
+  // Fixed bar-relative width that scales cleanly on zoom and moves 1:1 on horizontal pan
+  const barsWide = plan.status === "ACTIVE_SIGNAL" ? 18 : 14;
+  const boxWidth = Math.max(88, Math.min(260, Math.round(barSpacing * barsWide)));
+  const boxLeft = anchorX;
+  const boxRight = anchorX + boxWidth;
+
+  // If the entire anchored box has been scrolled off-screen left or right, hide it cleanly!
+  if (boxRight < -4 || boxLeft > W + 4) return null;
 
   return { boxLeft, boxRight, yEntry, ySl, yTp1, yTp2, yTp3 };
 }
 
 /**
- * Layer 1 (zOrder: "bottom"): renders translucent S/R bands, Risk/Reward boxes,
- * and horizontal level lines BEHIND candlesticks so wicks stay crystal clear.
+ * Layer 1 (zOrder: "bottom"): renders translucent S/R bands and candle-anchored
+ * Risk/Reward position boxes BEHIND candlesticks so wicks stay sharp.
  */
 class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -112,25 +137,17 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
 
           const isSup = z.type === "SUPPORT";
           const isFocused = data.focusedZoneId === z.id;
-          const fillAlpha = isFocused
-            ? 0.22
-            : z.strengthLabel === "KUAT"
-              ? 0.1
-              : 0.06;
-          const borderAlpha = isFocused
-            ? 0.85
-            : z.strengthLabel === "KUAT"
-              ? 0.42
-              : 0.22;
+          const fillAlpha = isFocused ? 0.2 : z.strengthLabel === "KUAT" ? 0.08 : 0.045;
+          const borderAlpha = isFocused ? 0.85 : z.strengthLabel === "KUAT" ? 0.38 : 0.2;
 
           ctx.fillStyle = isSup
-            ? `rgba(16, 185, 129, ${fillAlpha})`
-            : `rgba(239, 68, 68, ${fillAlpha})`;
+            ? `rgba(0, 192, 135, ${fillAlpha})`
+            : `rgba(246, 70, 93, ${fillAlpha})`;
           ctx.fillRect(0, top, W, height);
 
           ctx.strokeStyle = isSup
-            ? `rgba(16, 185, 129, ${borderAlpha})`
-            : `rgba(239, 68, 68, ${borderAlpha})`;
+            ? `rgba(0, 192, 135, ${borderAlpha})`
+            : `rgba(246, 70, 93, ${borderAlpha})`;
           ctx.lineWidth = isFocused ? 1.25 : 0.75;
           ctx.setLineDash(z.strengthLabel === "KUAT" ? [] : [4, 4]);
           ctx.beginPath();
@@ -143,79 +160,86 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
         }
       }
 
-      // 2. Trade Plan Shaded Risk & Reward Boxes + Level Hairlines
+      // 2. Candle-Anchored Trade Plan Risk/Reward Box
       const plan = data.tradePlan;
       const geom = computePlanGeometry(this.getChart(), series, data, W);
       if (plan && geom) {
         const { boxLeft, boxRight, yEntry, ySl, yTp1, yTp2, yTp3 } = geom;
-        const boxWidth = Math.max(40, boxRight - boxLeft);
-        const ySlPlus =
-          data.recommendedSlPlus != null
-            ? series.priceToCoordinate(data.recommendedSlPlus)
-            : null;
+        const drawLeft = Math.max(0, boxLeft);
+        const drawRight = Math.min(W, boxRight);
+        const drawWidth = Math.max(0, drawRight - drawLeft);
 
-        // Risk region (Entry -> SL)
-        ctx.fillStyle =
-          plan.status === "ACTIVE_SIGNAL"
-            ? "rgba(239, 68, 68, 0.11)"
-            : "rgba(239, 68, 68, 0.065)";
-        ctx.fillRect(boxLeft, Math.min(yEntry, ySl), boxWidth, Math.abs(ySl - yEntry));
+        if (drawWidth > 1) {
+          const ySlPlus =
+            data.recommendedSlPlus != null
+              ? series.priceToCoordinate(data.recommendedSlPlus)
+              : null;
 
-        // Reward region (Entry -> Single TP / TP2)
-        ctx.fillStyle =
-          plan.status === "ACTIVE_SIGNAL"
-            ? "rgba(16, 185, 129, 0.11)"
-            : "rgba(16, 185, 129, 0.055)";
-        ctx.fillRect(boxLeft, Math.min(yEntry, yTp2), boxWidth, Math.abs(yTp2 - yEntry));
+          // Risk region (Entry -> SL)
+          ctx.fillStyle =
+            plan.status === "ACTIVE_SIGNAL"
+              ? "rgba(246, 70, 93, 0.12)"
+              : "rgba(246, 70, 93, 0.07)";
+          ctx.fillRect(drawLeft, Math.min(yEntry, ySl), drawWidth, Math.abs(ySl - yEntry));
 
-        if (!data.singleTpOnly && yTp3 !== null) {
-          ctx.fillStyle = "rgba(16, 185, 129, 0.04)";
-          ctx.fillRect(boxLeft, Math.min(yTp2, yTp3), boxWidth, Math.abs(yTp3 - yTp2));
-        }
+          // Reward region (Entry -> TP)
+          ctx.fillStyle =
+            plan.status === "ACTIVE_SIGNAL"
+              ? "rgba(0, 192, 135, 0.12)"
+              : "rgba(0, 192, 135, 0.06)";
+          ctx.fillRect(drawLeft, Math.min(yEntry, yTp2), drawWidth, Math.abs(yTp2 - yEntry));
 
-        // Left vertical anchor hairline
-        const fullTop = Math.min(
-          yEntry,
-          ySl,
-          yTp2,
-          !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
-        );
-        const fullBot = Math.max(
-          yEntry,
-          ySl,
-          yTp2,
-          !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
-        );
-        ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(boxLeft + 0.5, fullTop);
-        ctx.lineTo(boxLeft + 0.5, fullBot);
-        ctx.stroke();
-
-        const strokeLine = (y: number | null, color: string, dashed: boolean) => {
-          if (y === null || y < -10 || y > H + 10) return;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = dashed ? 1 : 1.35;
-          ctx.setLineDash(dashed ? [4, 3] : []);
-          ctx.beginPath();
-          ctx.moveTo(boxLeft, Math.round(y) + 0.5);
-          ctx.lineTo(boxRight, Math.round(y) + 0.5);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        };
-
-        strokeLine(yEntry, "rgba(212, 168, 83, 0.88)", false);
-        strokeLine(ySl, "rgba(239, 68, 68, 0.88)", false);
-        if (data.singleTpOnly) {
-          strokeLine(yTp2, "rgba(16, 185, 129, 0.92)", false);
-          if (ySlPlus !== null) {
-            strokeLine(ySlPlus, "rgba(250, 204, 21, 0.92)", true);
+          if (!data.singleTpOnly && yTp3 !== null) {
+            ctx.fillStyle = "rgba(0, 192, 135, 0.04)";
+            ctx.fillRect(drawLeft, Math.min(yTp2, yTp3), drawWidth, Math.abs(yTp3 - yTp2));
           }
-        } else {
-          strokeLine(yTp1, "rgba(16, 185, 129, 0.6)", true);
-          strokeLine(yTp2, "rgba(16, 185, 129, 0.88)", false);
-          strokeLine(yTp3, "rgba(16, 185, 129, 0.45)", true);
+
+          // Vertical anchor hairline strictly at candle origin (only if visible)
+          if (boxLeft >= 0 && boxLeft <= W) {
+            const fullTop = Math.min(
+              yEntry,
+              ySl,
+              yTp2,
+              !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
+            );
+            const fullBot = Math.max(
+              yEntry,
+              ySl,
+              yTp2,
+              !data.singleTpOnly && yTp3 !== null ? yTp3 : yTp2
+            );
+            ctx.strokeStyle = "rgba(240, 185, 11, 0.5)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(boxLeft + 0.5, fullTop);
+            ctx.lineTo(boxLeft + 0.5, fullBot);
+            ctx.stroke();
+          }
+
+          const strokeLine = (y: number | null, color: string, dashed: boolean) => {
+            if (y === null || y < -10 || y > H + 10) return;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = dashed ? 1 : 1.35;
+            ctx.setLineDash(dashed ? [4, 3] : []);
+            ctx.beginPath();
+            ctx.moveTo(drawLeft, Math.round(y) + 0.5);
+            ctx.lineTo(drawRight, Math.round(y) + 0.5);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          };
+
+          strokeLine(yEntry, "rgba(240, 185, 11, 0.9)", false);
+          strokeLine(ySl, "rgba(246, 70, 93, 0.9)", false);
+          if (data.singleTpOnly) {
+            strokeLine(yTp2, "rgba(0, 192, 135, 0.92)", false);
+            if (ySlPlus !== null) {
+              strokeLine(ySlPlus, "rgba(250, 204, 21, 0.92)", true);
+            }
+          } else {
+            strokeLine(yTp1, "rgba(0, 192, 135, 0.55)", true);
+            strokeLine(yTp2, "rgba(0, 192, 135, 0.9)", false);
+            strokeLine(yTp3, "rgba(0, 192, 135, 0.45)", true);
+          }
         }
       }
 
@@ -227,9 +251,8 @@ class BackgroundShapesRenderer implements IPrimitivePaneRenderer {
 }
 
 /**
- * Layer 2 (zOrder: "top"): renders crisp non-overlapping monospace pill tags
- * ABOVE candlesticks — S/R labels anchored left-side, Trade Plan tags anchored right-side
- * so labels NEVER collide with candles or with each other!
+ * Layer 2 (zOrder: "top"): renders crisp monospace pill tags glued directly
+ * to the anchored position box — they pan & zoom 1:1 with the candlesticks!
  */
 class TopLabelsRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -247,10 +270,10 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
       const W = mediaSize.width;
       const H = mediaSize.height;
       ctx.save();
-      ctx.font = '600 10px "JetBrains Mono", ui-monospace, monospace';
+      ctx.font = '600 10px "IBM Plex Mono", ui-monospace, monospace';
       ctx.textBaseline = "middle";
 
-      // 1. S/R Zone Pill Labels on the clean LEFT margin (x = 10)
+      // 1. S/R Zone Labels anchored cleanly on left price band edge
       if (data.visibility.srZones) {
         const allZones = [...data.resistanceZones, ...data.supportZones];
         const placedLeftYs: number[] = [];
@@ -259,7 +282,7 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
           const yBot = series.priceToCoordinate(z.low);
           if (yTop === null || yBot === null) continue;
           const midY = (yTop + yBot) / 2;
-          if (midY < 28 || midY > H - 20) continue;
+          if (midY < 32 || midY > H - 20) continue;
           if (placedLeftYs.some((py) => Math.abs(py - midY) < 18)) continue;
           placedLeftYs.push(midY);
 
@@ -274,28 +297,28 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
 
           ctx.fillStyle = isSup
             ? isFocused
-              ? "rgba(6, 78, 59, 0.96)"
-              : "rgba(11, 13, 16, 0.9)"
+              ? "rgba(0, 96, 68, 0.96)"
+              : "rgba(9, 9, 11, 0.92)"
             : isFocused
-              ? "rgba(127, 29, 29, 0.96)"
-              : "rgba(11, 13, 16, 0.9)";
+              ? "rgba(136, 19, 55, 0.96)"
+              : "rgba(9, 9, 11, 0.92)";
           ctx.fillRect(boxX, boxY, boxW, boxH);
           ctx.strokeStyle = isSup
-            ? "rgba(16, 185, 129, 0.5)"
-            : "rgba(239, 68, 68, 0.5)";
+            ? "rgba(0, 192, 135, 0.5)"
+            : "rgba(246, 70, 93, 0.5)";
           ctx.lineWidth = 0.75;
           ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
 
-          ctx.fillStyle = isSup ? "#34D399" : "#F87171";
+          ctx.fillStyle = isSup ? "#00C087" : "#F6465D";
           ctx.fillText(tag, boxX + 5, boxY + boxH / 2 + 0.5);
         }
       }
 
-      // 2. Trade Plan Pill Labels right-aligned in the open right margin (never crossing candle wicks!)
+      // 2. Trade Plan Pill Labels strictly glued to the anchored box coordinates!
       const plan = data.tradePlan;
       const geom = computePlanGeometry(this.getChart(), series, data, W);
       if (plan && geom) {
-        const { boxRight, yEntry, ySl, yTp1, yTp2, yTp3 } = geom;
+        const { boxLeft, boxRight, yEntry, ySl, yTp1, yTp2, yTp3 } = geom;
         const prefix = plan.status === "ACTIVE_SIGNAL" ? "" : "PLAN ";
         const ySlPlus =
           data.recommendedSlPlus != null
@@ -308,14 +331,14 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
                 {
                   y: yEntry,
                   text: `ENTRY ${plan.entry.toFixed(2)}`,
-                  fg: "#F5D08A",
-                  border: "rgba(212, 168, 83, 0.7)",
+                  fg: "#F0B90B",
+                  border: "rgba(240, 185, 11, 0.75)",
                 },
                 {
                   y: ySl,
                   text: `SL ${plan.stopLoss.toFixed(2)}`,
-                  fg: "#FCA5A5",
-                  border: "rgba(239, 68, 68, 0.7)",
+                  fg: "#F6465D",
+                  border: "rgba(246, 70, 93, 0.75)",
                 },
                 ...(ySlPlus !== null && data.recommendedSlPlus != null
                   ? [
@@ -323,70 +346,75 @@ class TopLabelsRenderer implements IPrimitivePaneRenderer {
                         y: ySlPlus,
                         text: `SL+ ${data.recommendedSlPlus.toFixed(2)}`,
                         fg: "#FDE047",
-                        border: "rgba(250, 204, 21, 0.75)",
+                        border: "rgba(250, 204, 21, 0.8)",
                       },
                     ]
                   : []),
                 {
                   y: yTp2,
                   text: `TP ${plan.tp2.toFixed(2)} (${plan.rrTp2}R)`,
-                  fg: "#34D399",
-                  border: "rgba(16, 185, 129, 0.75)",
+                  fg: "#00C087",
+                  border: "rgba(0, 192, 135, 0.78)",
                 },
               ]
             : [
                 {
                   y: yEntry,
                   text: `${prefix}ENTRY ${plan.entry.toFixed(2)}`,
-                  fg: "#F5D08A",
-                  border: "rgba(212, 168, 83, 0.65)",
+                  fg: "#F0B90B",
+                  border: "rgba(240, 185, 11, 0.7)",
                 },
                 {
                   y: ySl,
                   text: `SL ${plan.stopLoss.toFixed(2)}`,
-                  fg: "#FCA5A5",
-                  border: "rgba(239, 68, 68, 0.65)",
+                  fg: "#F6465D",
+                  border: "rgba(246, 70, 93, 0.7)",
                 },
                 {
                   y: yTp1,
                   text: `TP1 ${plan.tp1.toFixed(2)} (${plan.rrTp1}R)`,
-                  fg: "#6EE7B7",
-                  border: "rgba(16, 185, 129, 0.45)",
+                  fg: "#5EEAD4",
+                  border: "rgba(0, 192, 135, 0.45)",
                 },
                 {
                   y: yTp2,
                   text: `TP2 ${plan.tp2.toFixed(2)} (${plan.rrTp2}R)`,
-                  fg: "#34D399",
-                  border: "rgba(16, 185, 129, 0.7)",
+                  fg: "#00C087",
+                  border: "rgba(0, 192, 135, 0.75)",
                 },
                 {
                   y: yTp3,
                   text: `TP3 ${plan.tp3.toFixed(2)} (${plan.rrTp3}R)`,
-                  fg: "#A7F3D0",
-                  border: "rgba(16, 185, 129, 0.4)",
+                  fg: "#99F6E4",
+                  border: "rgba(0, 192, 135, 0.4)",
                 },
               ];
 
-        const placedRightYs: number[] = [];
+        const placedYs: number[] = [];
         for (const it of items) {
           if (it.y === null || it.y < 14 || it.y > H - 14) continue;
-          if (placedRightYs.some((py) => Math.abs(py - it.y!) < 17)) continue;
-          placedRightYs.push(it.y);
+          if (placedYs.some((py) => Math.abs(py - it.y!) < 17)) continue;
+          placedYs.push(it.y);
 
           const tw = ctx.measureText(it.text).width;
           const boxW = tw + 10;
           const boxH = 16;
-          const boxX = boxRight - boxW - 2;
+          // Anchor directly at the box's candle origin (boxLeft + 4), moving 1:1 on pan/zoom!
+          const boxX = Math.round(boxLeft + 4);
+          // Skip drawing pill if scrolled out of horizontal viewport
+          if (boxX + boxW < 0 || boxX > W) continue;
+          // Keep pill inside boxRight when box is narrower than pill only gracefully
+          const clampedX = boxRight - boxLeft > boxW + 8 ? boxX : Math.round(boxLeft + 2);
           const boxY = Math.round(it.y - boxH / 2);
 
-          ctx.fillStyle = "rgba(11, 13, 16, 0.94)";
-          ctx.fillRect(boxX, boxY, boxW, boxH);
+          ctx.fillStyle = "rgba(9, 9, 11, 0.94)";
+          ctx.fillRect(clampedX, boxY, boxW, boxH);
           ctx.strokeStyle = it.border;
           ctx.lineWidth = 0.75;
-          ctx.strokeRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
+          ctx.strokeRect(clampedX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
 
           ctx.fillStyle = it.fg;
-          ctx.fillText(it.text, boxX + 5, boxY + boxH / 2 + 0.5);
+          ctx.fillText(it.text, clampedX + 5, boxY + boxH / 2 + 0.5);
         }
       }
 
@@ -426,6 +454,7 @@ export class ChartOverlayPrimitive implements ISeriesPrimitive<Time> {
     visibility: { srZones: true, tradePlan: true, signals: true, emas: true },
     focusedZoneId: null,
     lastBarTime: null,
+    barStepSeconds: 900,
   };
   private readonly views: readonly IPrimitivePaneView[];
 

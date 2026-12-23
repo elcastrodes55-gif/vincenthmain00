@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      action: "create" | "enter" | "mark_sl_plus" | "close" | "edit";
+      action: "create" | "enter" | "mark_sl_plus" | "close" | "edit" | "delete";
       session_id?: string;
       plan_id?: string;
       timeframe?: string;
@@ -45,6 +45,14 @@ export async function POST(req: NextRequest) {
       realized_pnl_usd?: number;
       sl_plus_reached?: boolean;
     };
+
+    if (body.action === "delete" && body.plan_id) {
+      const db = await callAurumDb<{
+        deleted_plan_id: string;
+        session: DailySessionRecord;
+      }>("delete_plan", { plan_id: body.plan_id });
+      return NextResponse.json({ storageMode: "supabase", ...db });
+    }
 
     if (body.action === "create") {
       const db = await callAurumDb<{

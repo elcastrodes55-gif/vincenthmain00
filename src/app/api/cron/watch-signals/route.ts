@@ -237,6 +237,18 @@ export async function GET(req: NextRequest) {
         const cfg = sessionDb.session ?? sessionDb.last_config;
         let lot = 0.01;
         if (cfg) {
+          const dailyTargetUsd =
+            cfg.account_mode === "DEMO_USD"
+              ? Number(cfg.daily_profit_target_native ?? 0)
+              : cfg.account_mode === "USC"
+                ? Number(cfg.daily_profit_target_native ?? 0) / 100
+                : Number(cfg.daily_profit_target_idr) / Math.max(1000, Number(cfg.usd_idr_rate) || 16500);
+          const riskPerTradeUsd =
+            cfg.account_mode === "DEMO_USD"
+              ? Number(cfg.risk_per_trade_native ?? 0)
+              : cfg.account_mode === "USC"
+                ? Number(cfg.risk_per_trade_native ?? 0) / 100
+                : undefined;
           const sizing = calculateLotSizing({
             accountMode: cfg.account_mode,
             balanceIdr: Number(cfg.starting_balance_idr),
@@ -245,6 +257,8 @@ export async function GET(req: NextRequest) {
             centContractOz: Number(cfg.cent_contract_oz) || DEFAULT_CENT_CONTRACT_OZ,
             lotMode: cfg.lot_mode,
             riskPerTradeIdr: Number(cfg.risk_per_trade_idr),
+            riskPerTradeUsd,
+            dailyProfitTargetUsd: dailyTargetUsd > 0 ? dailyTargetUsd : undefined,
             slDistanceUsd: best.slDist,
             tpDistanceUsd: Math.abs(best.tp - best.entry),
           });

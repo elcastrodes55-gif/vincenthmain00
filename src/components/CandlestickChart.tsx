@@ -90,38 +90,38 @@ export default function CandlestickChart({
     const chart = createChart(el, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#0B0D10" },
-        textColor: "#8F9AA9",
-        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+        background: { type: ColorType.Solid, color: "#09090B" },
+        textColor: "#A1A1AA",
+        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "rgba(30, 36, 46, 0.55)" },
-        horzLines: { color: "rgba(30, 36, 46, 0.55)" },
+        vertLines: { color: "rgba(39, 39, 42, 0.55)" },
+        horzLines: { color: "rgba(39, 39, 42, 0.55)" },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: "rgba(143, 154, 169, 0.35)",
+          color: "rgba(161, 161, 170, 0.35)",
           width: 1,
           style: 2,
-          labelBackgroundColor: "#1B2230",
+          labelBackgroundColor: "#27272A",
         },
         horzLine: {
-          color: "rgba(143, 154, 169, 0.35)",
+          color: "rgba(161, 161, 170, 0.35)",
           width: 1,
           style: 2,
-          labelBackgroundColor: "#1B2230",
+          labelBackgroundColor: "#27272A",
         },
       },
       rightPriceScale: {
-        borderColor: "#1E242E",
+        borderColor: "#27272A",
         scaleMargins: { top: 0.1, bottom: 0.1 },
         autoScale: true,
       },
       timeScale: {
-        borderColor: "#1E242E",
+        borderColor: "#27272A",
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 24,
@@ -136,17 +136,17 @@ export default function CandlestickChart({
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: "#10B981",
-      downColor: "#EF4444",
-      borderUpColor: "#10B981",
-      borderDownColor: "#EF4444",
-      wickUpColor: "#10B981",
-      wickDownColor: "#EF4444",
+      upColor: "#00C087",
+      downColor: "#F6465D",
+      borderUpColor: "#00C087",
+      borderDownColor: "#F6465D",
+      wickUpColor: "#00C087",
+      wickDownColor: "#F6465D",
       priceFormat: { type: "price", precision: 2, minMove: 0.01 },
     });
 
     const ema21 = chart.addSeries(LineSeries, {
-      color: "rgba(212, 168, 83, 0.85)",
+      color: "rgba(240, 185, 11, 0.85)",
       lineWidth: 1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -154,7 +154,7 @@ export default function CandlestickChart({
     });
 
     const ema50 = chart.addSeries(LineSeries, {
-      color: "rgba(96, 165, 250, 0.72)",
+      color: "rgba(41, 98, 255, 0.8)",
       lineWidth: 1,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -162,7 +162,7 @@ export default function CandlestickChart({
     });
 
     const ema200 = chart.addSeries(LineSeries, {
-      color: "rgba(148, 163, 184, 0.45)",
+      color: "rgba(113, 113, 122, 0.55)",
       lineWidth: 1,
       lineStyle: 2,
       priceLineVisible: false,
@@ -317,6 +317,16 @@ export default function CandlestickChart({
       markers.setMarkers([]);
     }
 
+    const TF_STEP_SEC: Record<Timeframe, number> = {
+      "1m": 60,
+      "5m": 300,
+      "15m": 900,
+      "30m": 1800,
+      "1H": 3600,
+      "4H": 14400,
+      "1D": 86400,
+    };
+
     overlay.setData({
       supportZones: analysis.supportZones,
       resistanceZones: analysis.resistanceZones,
@@ -325,11 +335,12 @@ export default function CandlestickChart({
       focusedZoneId,
       singleTpOnly,
       recommendedSlPlus,
+      barStepSeconds: TF_STEP_SEC[timeframe],
       lastBarTime:
         latestBar?.time ??
         (candles.length > 0 ? candles[candles.length - 1].time : null),
     });
-  }, [analysis, candles, latestBar, visibility, focusedZoneId, singleTpOnly, recommendedSlPlus]);
+  }, [analysis, candles, latestBar, timeframe, visibility, focusedZoneId, singleTpOnly, recommendedSlPlus]);
 
   const activeOhlc =
     hoverOhlc ??
@@ -349,35 +360,35 @@ export default function CandlestickChart({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-[#0B0D10]">
-      {/* Minimalist top-left OHLC & EMA legend (clean on mobile, full on sm+) */}
+    <div className="relative flex h-full w-full flex-col bg-[#09090B]">
+      {/* Clean top-left OHLC & EMA legend */}
       <div className="pointer-events-none absolute top-2.5 right-[142px] left-3 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono tabular-nums">
-        <span className="font-semibold text-[#D4A853]">
+        <span className="font-semibold text-[#FAFAFA]">
           XAU/USD · {timeframe}
         </span>
         {activeOhlc && (
-          <div className="flex items-center gap-2 text-[#8F9AA9]">
+          <div className="flex items-center gap-2 text-[#71717A]">
             <span className="hidden sm:inline">
               O{" "}
-              <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
+              <span className={ohlcUp ? "text-[#00C087]" : "text-[#F6465D]"}>
                 {activeOhlc.open.toFixed(2)}
               </span>
             </span>
             <span className="hidden sm:inline">
               H{" "}
-              <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
+              <span className={ohlcUp ? "text-[#00C087]" : "text-[#F6465D]"}>
                 {activeOhlc.high.toFixed(2)}
               </span>
             </span>
             <span className="hidden sm:inline">
               L{" "}
-              <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
+              <span className={ohlcUp ? "text-[#00C087]" : "text-[#F6465D]"}>
                 {activeOhlc.low.toFixed(2)}
               </span>
             </span>
             <span>
               <span className="hidden sm:inline">C </span>
-              <span className={ohlcUp ? "text-[#10B981]" : "text-[#EF4444]"}>
+              <span className={ohlcUp ? "text-[#00C087]" : "text-[#F6465D]"}>
                 {activeOhlc.close.toFixed(2)}
               </span>
             </span>
@@ -386,17 +397,17 @@ export default function CandlestickChart({
         {visibility.emas && analysis && (
           <div className="hidden items-center gap-2.5 text-[10px] sm:flex">
             {analysis.indicators.ema21 !== null && (
-              <span className="text-[#D4A853]">
+              <span className="text-[#F0B90B]">
                 EMA21 {analysis.indicators.ema21.toFixed(2)}
               </span>
             )}
             {analysis.indicators.ema50 !== null && (
-              <span className="text-[#60A5FA]">
+              <span className="text-[#2962FF]">
                 EMA50 {analysis.indicators.ema50.toFixed(2)}
               </span>
             )}
             {analysis.indicators.ema200 !== null && (
-              <span className="text-[#94A3B8]">
+              <span className="text-[#A1A1AA]">
                 EMA200 {analysis.indicators.ema200.toFixed(2)}
               </span>
             )}
@@ -404,12 +415,12 @@ export default function CandlestickChart({
         )}
       </div>
 
-      {/* Subtle bottom-left reset view button */}
+      {/* Crisp Reset View button */}
       <button
         type="button"
         onClick={handleResetView}
         title="Reset zoom & skala chart"
-        className="absolute top-2 right-[76px] z-10 flex items-center gap-1 rounded border border-[#1E242E] bg-[#101318]/90 px-2 py-1 text-[10px] font-medium text-[#8F9AA9] transition-colors hover:border-[#2A3342] hover:text-[#E6EAF0]"
+        className="absolute top-2 right-[76px] z-10 flex items-center gap-1 rounded border border-[#27272A] bg-[#111114]/95 px-2 py-1 text-[10px] font-medium text-[#A1A1AA] transition-colors hover:border-[#3F3F46] hover:text-[#FAFAFA]"
       >
         <Maximize2 className="h-3 w-3" />
         Reset
@@ -423,10 +434,10 @@ export default function CandlestickChart({
       />
 
       {isLoading && candles.length === 0 && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0D10]/90">
-          <div className="flex items-center gap-2.5 border border-[#1E242E] bg-[#101318] px-4 py-2.5 text-xs font-mono text-[#8F9AA9]">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[#D4A853]" />
-            Memuat data spot XAU/USD real-time...
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#09090B]/92">
+          <div className="flex items-center gap-2.5 rounded border border-[#27272A] bg-[#111114] px-4 py-2.5 font-mono text-xs text-[#A1A1AA]">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[#2962FF]" />
+            Memuat data spot XAU/USD...
           </div>
         </div>
       )}

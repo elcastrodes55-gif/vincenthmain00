@@ -1,22 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import GlobalShell from "@/components/GlobalShell";
 import "./globals.css";
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans-face",
   display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-mono-face",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "AURUM — XAU/USD Chart & Trading",
+  title: "AURUM — XAU/USD Trading Terminal",
   description:
     "Chart candlestick XAU/USD real-time, panduan eksekusi MT5 harian, manajemen risiko otomatis, dan rekap performa trading.",
   manifest: "/manifest.json",
@@ -35,7 +37,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B0D10",
+  themeColor: "#09090B",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -47,8 +49,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${inter.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="aurum-ambient text-[#F1F5F9] antialiased selection:bg-[#D4A853]/25 selection:text-[#F5D08A]">
+    <html lang="id" className={`${plusJakartaSans.variable} ${ibmPlexMono.variable} dark`}>
+      <body className="bg-[#09090B] text-[#FAFAFA] antialiased selection:bg-[#2962FF]/30 selection:text-white">
         <GlobalShell />
         {children}
       </body>

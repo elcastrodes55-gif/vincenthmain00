@@ -175,10 +175,12 @@ export interface LotCalculationInput {
   usdIdrRate: number;
   centContractOz?: number;
   lotMode: LotMode;
-  /** Risk budget in IDR (for USC/IDR) */
+  /** Risk budget per 1 trade in IDR (for USC/IDR) */
   riskPerTradeIdr: number;
-  /** Optional explicit USD risk budget (used when accountMode === "DEMO_USD" or USC) */
+  /** Optional explicit USD risk budget per 1 trade */
   riskPerTradeUsd?: number;
+  /** Optional 1-day profit target in USD — caps any single plan's TP to ~35% of daily target so daily target is achieved across 3-4 disciplined trades, NEVER 1 giant gamble */
+  dailyProfitTargetUsd?: number;
   slDistanceUsd: number;
   tpDistanceUsd: number;
 }
@@ -198,7 +200,7 @@ export interface LotCalculationResult {
 }
 
 /**
- * Dynamic MT5 Lot Sizer + Budget SL Guard + Polite Standard Small-Capital Warning.
+ * Dynamic MT5 Lot Sizer + Daily-Target Slice Guard + Budget SL Guard.
  */
 export function calculateLotSizing(input: LotCalculationInput): LotCalculationResult {
   const rate = Math.max(1000, input.usdIdrRate || DEFAULT_USD_IDR_RATE);
@@ -224,7 +226,20 @@ export function calculateLotSizing(input: LotCalculationInput): LotCalculationRe
 
   let lotSize = minLot;
   if (input.lotMode === "DYNAMIC") {
-    const rawLot = riskBudgetUsd / (slDist * usdPerDollarPerLot);
+    let rawLot = riskBudgetUsd / (slDist * usdPerDollarPerLot);
+
+    // Ensure a single trade targets a disciplined slice (~35% max) of the 1-day target,
+    // NOT chasing the whole daily profit target in 1 single trade!
+    if (
+      typeof input.dailyProfitTargetUsd === "number" &&
+      input.dailyProfitTargetUsd > 0
+    ) {
+      const maxSingleTradeRewardUsd = input.dailyProfitTargetUsd * 0.35;
+      const maxLotByDailyTarget =
+        maxSingleTradeRewardUsd / (tpDist * usdPerDollarPerLot);
+      rawLot = Math.min(rawLot, maxLotByDailyTarget);
+    }
+
     const floored = Math.floor(rawLot * 100) / 100;
     lotSize = Math.min(maxLot, Math.max(minLot, floored));
   }

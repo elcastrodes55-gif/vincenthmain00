@@ -444,4 +444,29 @@ test("10. WIB Session Countdown Schedule & Intensity Accuracy", () => {
   assert.equal(rollover.nextOpenWibLabel, "08:00 WIB");
 });
 
+test("11. Daily Profit Target Slice Guard prevents chasing 1-day target in 1 single plan", () => {
+  // User sets $100,000 balance, $10,000 1-day target, and $5,000 risk budget:
+  // Without daily target guard, a $25 SL / $55 TP trade would risk $5,000 to chase $11,000 in 1 shot!
+  // With dailyProfitTargetUsd: 10_000, single-trade reward MUST stay <= 35% ($3,500) -> ~3 disciplined wins!
+  const capped = calculateLotSizing({
+    accountMode: "DEMO_USD",
+    balanceIdr: 100_000 * 16_500,
+    balanceUsd: 100_000,
+    usdIdrRate: 16_500,
+    lotMode: "DYNAMIC",
+    riskPerTradeIdr: 5_000 * 16_500,
+    riskPerTradeUsd: 5_000,
+    dailyProfitTargetUsd: 10_000,
+    slDistanceUsd: 25,
+    tpDistanceUsd: 55,
+  });
+  assert.ok(
+    capped.estRewardUsd <= 3_500,
+    `Expected single-trade reward <= $3,500 (35% of $10,000 1-day target), got $${capped.estRewardUsd}`
+  );
+  assert.ok(capped.lotSize < 0.7, `Expected capped lot < 0.70, got ${capped.lotSize}`);
+  assert.equal(capped.blockedByBudget, false);
+});
+
+
 

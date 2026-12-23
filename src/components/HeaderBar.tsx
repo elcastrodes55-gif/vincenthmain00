@@ -24,12 +24,12 @@ export default function HeaderBar({
   onOpenStats,
 }: ChartToolbarProps) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0C1017]/95 px-3 py-2 sm:px-5">
-      {/* Left: Timeframe Pills + Live Institutional Quote Strip */}
-      <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
+    <div className="flex items-center justify-between gap-2 border-b border-[#27272A] bg-[#111114] px-3 py-1.5 sm:px-4">
+      {/* Left: Crisp TradingView Timeframe Bar + Live Quote Strip */}
+      <div className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
         <nav
           aria-label="Timeframe chart"
-          className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#07090D] p-0.5"
+          className="flex shrink-0 items-center gap-0.5"
         >
           {TIMEFRAMES.map((tf) => {
             const active = tf === timeframe;
@@ -38,10 +38,10 @@ export default function HeaderBar({
                 key={tf}
                 type="button"
                 onClick={() => onTimeframeChange(tf)}
-                className={`shrink-0 rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-all ${
+                className={`shrink-0 rounded px-2 py-1 font-mono text-[11px] font-semibold transition-colors ${
                   active
-                    ? "bg-gradient-to-b from-[#232B3B] to-[#171D29] text-[#F5D08A] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                    : "text-[#8F9AA9] hover:text-[#E6EAF0]"
+                    ? "bg-[#2962FF] text-white"
+                    : "text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
                 }`}
               >
                 {tf}
@@ -50,25 +50,25 @@ export default function HeaderBar({
           })}
         </nav>
 
-        {/* Full Institutional Bid / Ask / Spread / 24h Range */}
+        {/* Institutional Bid / Ask / Spread / 24h Range */}
         {quote && (
-          <div className="ml-3 hidden items-center gap-3.5 border-l border-white/[0.08] pl-3.5 font-mono text-[11px] tabular-nums xl:flex">
-            <span className="text-[#64748B]">
-              Bid <span className="font-medium text-[#E2E8F0]">{quote.bid.toFixed(2)}</span>
+          <div className="ml-2 hidden items-center gap-3 border-l border-[#27272A] pl-3 font-mono text-[11px] tabular-nums xl:flex">
+            <span className="text-[#71717A]">
+              Bid <span className="font-medium text-[#FAFAFA]">{quote.bid.toFixed(2)}</span>
             </span>
-            <span className="text-[#64748B]">
-              Ask <span className="font-medium text-[#E2E8F0]">{quote.ask.toFixed(2)}</span>
+            <span className="text-[#71717A]">
+              Ask <span className="font-medium text-[#FAFAFA]">{quote.ask.toFixed(2)}</span>
             </span>
-            <span className="text-[#64748B]">
+            <span className="text-[#71717A]">
               Spread{" "}
-              <span className="font-semibold text-[#E7C374]">
+              <span className="font-semibold text-[#FAFAFA]">
                 ${quote.spreadUsd.toFixed(2)} ({quote.spreadPips.toFixed(1)}p)
               </span>
             </span>
             {quote.high24h > 0 && quote.low24h > 0 && (
-              <span className="hidden text-[#64748B] 2xl:inline">
+              <span className="hidden text-[#71717A] 2xl:inline">
                 24j{" "}
-                <span className="text-[#94A3B8]">
+                <span className="text-[#A1A1AA]">
                   {quote.low24h.toFixed(1)}–{quote.high24h.toFixed(1)}
                 </span>
               </span>
@@ -77,9 +77,9 @@ export default function HeaderBar({
         )}
       </div>
 
-      {/* Right: Overlays + Session Badge (with ? tooltip) + Statistik */}
+      {/* Right: Overlay Toggles + Market Session + Statistik */}
       <div className="flex shrink-0 items-center gap-2">
-        <div className="hidden items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#07090D] p-0.5 sm:flex">
+        <div className="hidden items-center gap-0.5 border-r border-[#27272A] pr-2 sm:flex">
           {(
             [
               ["srZones", "S/R"],
@@ -94,10 +94,10 @@ export default function HeaderBar({
                 key={key}
                 type="button"
                 onClick={() => onToggleOverlay(key)}
-                className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${
+                className={`shrink-0 whitespace-nowrap rounded px-2 py-1 text-[11px] font-medium transition-colors ${
                   on
-                    ? "bg-[#1A2230] text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                    : "text-[#5C6777] hover:text-[#94A3B8]"
+                    ? "bg-[#18181B] text-[#FAFAFA] ring-1 ring-[#3F3F46]"
+                    : "text-[#71717A] hover:text-[#A1A1AA]"
                 }`}
               >
                 {label}
@@ -108,10 +108,10 @@ export default function HeaderBar({
 
         {quote && (
           <div
-            className={`hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] lg:flex ${
+            className={`hidden shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2 py-1 font-mono text-[11px] lg:flex ${
               quote.session.isKillzone
-                ? "border-[#D4A853]/35 bg-[#D4A853]/10 text-[#F5D08A]"
-                : "border-white/[0.08] bg-[#07090D] text-[#94A3B8]"
+                ? "border-[#00C087]/35 bg-[#00C087]/10 text-[#00C087]"
+                : "border-[#27272A] bg-[#09090B] text-[#A1A1AA]"
             }`}
           >
             <Activity className="h-3 w-3" />
@@ -128,9 +128,9 @@ export default function HeaderBar({
           type="button"
           onClick={onOpenStats}
           data-testid="open-stats-btn"
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.1] bg-gradient-to-b from-[#1A2130] to-[#121722] px-3 py-1.5 text-[11px] font-semibold text-[#E6EAF0] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-all hover:border-[#D4A853]/50 hover:text-[#F5D08A]"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border border-[#27272A] bg-[#18181B] px-2.5 py-1 text-[11px] font-semibold text-[#FAFAFA] transition-colors hover:border-[#3F3F46]"
         >
-          <BarChart2 className="h-3.5 w-3.5 text-[#D4A853]" />
+          <BarChart2 className="h-3.5 w-3.5 text-[#2962FF]" />
           <span>Statistik</span>
         </button>
       </div>
