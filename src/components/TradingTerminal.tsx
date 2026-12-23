@@ -21,7 +21,7 @@ import type {
 const CandlestickChart = dynamic(() => import("./CandlestickChart"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-[#090B0E] font-mono text-xs text-[#64748B]">
+    <div className="flex h-full w-full items-center justify-center bg-[#07090D] font-mono text-xs text-[#64748B]">
       Menyiapkan chart candlestick XAU/USD...
     </div>
   ),
@@ -158,8 +158,7 @@ export default function TradingTerminal() {
         lastErr = null;
         break;
       } catch (e) {
-        lastErr =
-          e instanceof Error ? e : new Error("Gagal memuat data XAU/USD");
+        lastErr = e instanceof Error ? e : new Error("Gagal memuat data XAU/USD");
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 600));
         }
@@ -176,7 +175,6 @@ export default function TradingTerminal() {
     loadFullAnalysis(timeframe);
   }, [timeframe, loadFullAnalysis]);
 
-  // Real-time stream with automatic server polling fallback
   useEffect(() => {
     let closed = false;
     let ws: WebSocket | null = null;
@@ -196,9 +194,7 @@ export default function TradingTerminal() {
           })
         );
         pingTimer = setInterval(() => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send("ping");
-          }
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send("ping");
         }, 20000);
       };
 
@@ -234,14 +230,13 @@ export default function TradingTerminal() {
               : prev
           );
         } catch {
-          // Ignore non-JSON frames
+          // ignore
         }
       };
 
       ws.onerror = () => {
         wsConnectedRef.current = false;
       };
-
       ws.onclose = () => {
         wsConnectedRef.current = false;
       };
@@ -260,10 +255,7 @@ export default function TradingTerminal() {
           { cache: "no-store" }
         );
         if (!res.ok) return;
-        const data = (await res.json()) as {
-          quote?: LiveQuote;
-          latestBars?: Candle[];
-        };
+        const data = (await res.json()) as { quote?: LiveQuote };
         if (closed || !data.quote) return;
 
         setStreamLive(true);
@@ -275,7 +267,7 @@ export default function TradingTerminal() {
           price: wsUp && prev ? prev.price : data.quote!.price,
         }));
       } catch {
-        // Silent recovery on next poll
+        // silent retry
       } finally {
         pollInFlight = false;
       }
@@ -285,12 +277,10 @@ export default function TradingTerminal() {
       closed = true;
       clearInterval(pollTimer);
       if (pingTimer) clearInterval(pingTimer);
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
+      try {
+        ws?.close();
+      } catch {
+        // ignore
       }
     };
   }, [timeframe, applyLiveTick]);
@@ -306,7 +296,7 @@ export default function TradingTerminal() {
     changeUsd !== null && open24h > 0 ? (changeUsd / open24h) * 100 : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090B0E] pb-16 md:pb-0 lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[#07090D] pb-16 md:pb-0 lg:h-screen lg:overflow-hidden">
       <AppNavBar
         livePrice={displayPrice}
         changeUsd={changeUsd}
@@ -317,7 +307,7 @@ export default function TradingTerminal() {
         rightSlot={
           <Link
             href="/trade"
-            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#D4A853] px-3 py-1.5 text-xs font-semibold text-[#0B0D10] transition-colors hover:bg-[#E5BA64]"
+            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-3.5 text-xs font-semibold text-[#080A0E] shadow-[0_4px_16px_rgba(212,168,83,0.25)] transition-all hover:brightness-110"
           >
             <span>Mulai Trading</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -340,16 +330,22 @@ export default function TradingTerminal() {
           <button
             type="button"
             onClick={() => loadFullAnalysis(timeframe)}
-            className="rounded border border-[#EF4444]/40 px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#EF4444]/20"
+            className="rounded-md border border-[#EF4444]/40 px-2.5 py-0.5 text-[11px] font-medium hover:bg-[#EF4444]/20"
           >
             Muat Ulang
           </button>
         </div>
       )}
 
-      {/* Mobile Overlay Toggle Strip */}
-      <div className="flex items-center justify-between border-b border-[#1C222C] bg-[#0E1116] px-3 py-1.5 sm:hidden">
-        <span className="text-[11px] font-medium text-[#64748B]">Tampilan</span>
+      {/* Mobile Overlay + Quick Spread Strip */}
+      <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0C1017] px-3 py-1.5 sm:hidden">
+        {quote ? (
+          <span className="font-mono text-[10px] text-[#8F9AA9] tabular-nums">
+            Spread <strong className="text-[#E7C374]">${quote.spreadUsd.toFixed(2)}</strong>
+          </span>
+        ) : (
+          <span className="text-[11px] text-[#64748B]">Tampilan</span>
+        )}
         <div className="flex items-center gap-1">
           {(
             [
@@ -363,9 +359,9 @@ export default function TradingTerminal() {
               key={key}
               type="button"
               onClick={() => handleToggleOverlay(key)}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
                 visibility[key]
-                  ? "bg-[#1A212D] text-[#E6EAF0]"
+                  ? "bg-[#1A2230] text-[#F8FAFC]"
                   : "text-[#5C6777]"
               }`}
             >
@@ -375,9 +371,9 @@ export default function TradingTerminal() {
         </div>
       </div>
 
-      {/* Main 2-Column TradingView-style Workspace */}
-      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_348px] xl:grid-cols-[1fr_376px]">
-        <div className="h-[56vh] min-h-[380px] lg:h-full lg:min-h-0">
+      {/* Main 2-Column Institutional Chart Pro Workspace */}
+      <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[1fr_372px] xl:grid-cols-[1fr_396px]">
+        <div className="h-[58vh] min-h-[390px] lg:h-full lg:min-h-0">
           <CandlestickChart
             candles={candles}
             latestBar={latestBar}

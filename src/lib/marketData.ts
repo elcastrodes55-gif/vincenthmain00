@@ -46,7 +46,7 @@ export function getGoldSession(now = new Date()): LiveQuote["session"] {
   if (h >= 21 || h < 1) {
     return {
       name: "ROLLOVER",
-      labelId: "Rollover Harian (Spread Lebar)",
+      labelId: "Jam Rollover · Spread rawan melebar",
       isKillzone: false,
     };
   }

@@ -7,14 +7,14 @@
 
 :root {
   color-scheme: dark;
-  --bg-canvas: #090B0E;
-  --bg-panel: #101318;
-  --bg-elevated: #151A22;
-  --border-hairline: #1E242E;
-  --border-strong: #2A3342;
-  --text-primary: #E6EAF0;
-  --text-secondary: #8F9AA9;
-  --text-muted: #5C6777;
+  --bg-canvas: #07090D;
+  --bg-panel: #0D1118;
+  --bg-elevated: #131924;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
   --bull: #10B981;
   --bear: #EF4444;
   --gold: #D4A853;
@@ -31,6 +31,29 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+}
+
+/* Luxury obsidian depth backdrop */
+.aurum-ambient {
+  background-color: #07090D;
+  background-image:
+    radial-gradient(ellipse 75% 40% at 50% -10%, rgba(212, 168, 83, 0.07), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 85% 15%, rgba(16, 185, 129, 0.04), transparent 70%);
+}
+
+/* Crisp elevated institutional card surface with subtle top specular highlight */
+.aurum-card {
+  background: linear-gradient(180deg, rgba(20, 25, 36, 0.92) 0%, rgba(13, 17, 24, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.aurum-subcard {
+  background: rgba(8, 11, 16, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .tabular-nums {
@@ -52,7 +75,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #090B0E;
+  background: #07090D;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -61,7 +84,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #333E50;
+  background: #334155;
 }
 
 @keyframes tickUp {
@@ -69,7 +92,7 @@ body {
     color: #34D399;
   }
   100% {
-    color: #E6EAF0;
+    color: #F8FAFC;
   }
 }
 
@@ -78,7 +101,7 @@ body {
     color: #F87171;
   }
   100% {
-    color: #E6EAF0;
+    color: #F8FAFC;
   }
 }
 
@@ -88,4 +111,39 @@ body {
 
 .flash-down {
   animation: tickDown 550ms ease-out;
+}
+
+/* Smooth Apple-style spring morph for the top floating notification pill */
+@keyframes pillSpringIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scaleX(0.76) scaleY(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(2px) scaleX(1.015) scaleY(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+.pill-spring-in {
+  animation: pillSpringIn 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes radarSweep {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.radar-pulse {
+  animation: radarSweep 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }

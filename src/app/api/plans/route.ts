@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      action: "create" | "enter" | "mark_sl_plus" | "close";
+      action: "create" | "enter" | "mark_sl_plus" | "close" | "edit";
       session_id?: string;
       plan_id?: string;
       timeframe?: string;
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ storageMode: "supabase", ...db });
     }
 
-    if (body.action === "close") {
+    if (body.action === "close" || body.action === "edit") {
       const realizedUsc = Number(body.realized_pnl_usc ?? 0);
       const realizedUsd =
         typeof body.realized_pnl_usd === "number"
@@ -100,22 +100,23 @@ export async function POST(req: NextRequest) {
       const db = await callAurumDb<{
         plan: StoredTradePlan;
         session: DailySessionRecord;
-      }>("close_plan", {
+      }>(body.action === "edit" ? "edit_plan" : "close_plan", {
         plan_id: body.plan_id,
         status: body.status,
+        actual_mt5_entry:
+          typeof body.actual_mt5_entry === "number" ? body.actual_mt5_entry : null,
         realized_pnl_idr: Number(body.realized_pnl_idr ?? 0),
         realized_pnl_usc: realizedUsc,
         realized_pnl_usd: realizedUsd,
         sl_plus_reached: body.sl_plus_reached,
       });
 
-      // Efficient silent self-learning trigger:
-      // - Always fires when daily target or loss limit locks the session
-      // - Fires on urgent trade threshold (>= 3 new trades or 2 consecutive SLs)
       if (body.status && body.status !== "SKIPPED") {
         const sessionLocked =
           db.session?.status === "LOCKED_TARGET" || db.session?.status === "LOCKED_LOSS";
-        void triggerAutoLearningIfNeeded(sessionLocked ? "SESSION_FINISHED" : "TRADE_CLOSED");
+        void triggerAutoLearningIfNeeded(
+          sessionLocked || body.action === "edit" ? "SESSION_FINISHED" : "TRADE_CLOSED"
+        );
       }
 
       return NextResponse.json({

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/watch-signals",
+      "schedule": "0 7 * * *"
+    }
+  ]
+}

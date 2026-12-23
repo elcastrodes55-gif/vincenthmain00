@@ -1648,8 +1648,14 @@ function runCoreAnalysisPipeline(
     );
   }
   if (curAdx !== null && curRsi !== null) {
+    const adxDesc =
+      curAdx >= 25
+        ? "tren kuat"
+        : curAdx >= 18
+          ? "tren moderat"
+          : "pasar datar / sideways";
     rationale.push(
-      `ADX(14) di ${curAdx.toFixed(1)} (${curAdx >= 20 ? "kekuatan tren terkonfirmasi" : "tren lemah / sideways"}) dengan RSI(14) di ${curRsi.toFixed(1)} (${curRsi > 70 ? "overbought" : curRsi < 30 ? "oversold" : "zona sehat"}).`
+      `ADX(14) di ${curAdx.toFixed(1)} (${adxDesc}) dengan RSI(14) di ${curRsi.toFixed(1)} (${curRsi > 70 ? "jenuh beli" : curRsi < 30 ? "jenuh jual" : "zona sehat"}).`
     );
   }
   if (tradePlan.v4Badges && tradePlan.v4Badges.length > 0) {

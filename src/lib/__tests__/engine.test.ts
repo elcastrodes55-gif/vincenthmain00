@@ -25,7 +25,11 @@ import {
 import { getSimpleAdvice } from "../simpleAdvice";
 import { detectSRZones } from "../srZones";
 import type { Candle, Timeframe } from "../types";
-import { getWibDateString, msUntilNextWibMidnight } from "../wibTime";
+import {
+  getWibDateString,
+  getWibSessionSchedule,
+  msUntilNextWibMidnight,
+} from "../wibTime";
 
 const RESEARCH_DIR =
   "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/2a71dd2b-e71f-4084-8440-cf2e921113da/scratch/research";
@@ -420,4 +424,24 @@ test("9. PRD v2 3-Mode Native Inputs (USC / IDR / DEMO_USD) & Demo USD Lot Sizin
   assert.equal(formatNativeAmount("USC", { usc: 125 }, true), "+125 USC");
   assert.equal(formatNativeAmount("IDR", { idr: -8000 }, true), "-Rp 8.000");
 });
+
+test("10. WIB Session Countdown Schedule & Intensity Accuracy", () => {
+  // 12:20 WIB (05:20 UTC) -> Sesi Asia, London opens in 1 jam 40 menit (14:00 WIB)
+  const asia = getWibSessionSchedule(new Date("2026-12-23T05:20:00Z"));
+  assert.equal(asia.currentName, "Sesi Asia");
+  assert.equal(asia.nextSessionName, "Sesi London");
+  assert.equal(asia.countdownText, "1 jam 40 menit");
+  assert.equal(asia.nextOpenWibLabel, "14:00 WIB");
+
+  // 21:00 WIB (14:00 UTC) -> Overlap London-NY (OPTIMAL)
+  const overlap = getWibSessionSchedule(new Date("2026-12-23T14:00:00Z"));
+  assert.equal(overlap.currentName, "Overlap London–NY");
+  assert.equal(overlap.intensity, "OPTIMAL");
+
+  // 05:30 WIB (22:30 UTC) -> Jam Rollover
+  const rollover = getWibSessionSchedule(new Date("2026-12-22T22:30:00Z"));
+  assert.equal(rollover.currentName, "Jam Rollover");
+  assert.equal(rollover.nextOpenWibLabel, "08:00 WIB");
+});
+
 

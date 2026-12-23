@@ -1,6 +1,7 @@
 "use client";
 
 import { Activity, BarChart2 } from "lucide-react";
+import InfoTooltip from "./InfoTooltip";
 import type { LiveQuote, OverlayVisibility, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["1m", "5m", "15m", "30m", "1H", "4H", "1D"];
@@ -23,12 +24,12 @@ export default function HeaderBar({
   onOpenStats,
 }: ChartToolbarProps) {
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-[#1C222C] bg-[#0E1116] px-3 py-1.5 sm:px-5">
-      {/* Left: Timeframe Pills (Horizontally scrollable on narrow phones, spacious on desktop) */}
+    <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0C1017]/95 px-3 py-2 sm:px-5">
+      {/* Left: Timeframe Pills + Live Institutional Quote Strip */}
       <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
         <nav
           aria-label="Timeframe chart"
-          className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#1E242E] bg-[#090B0E] p-0.5"
+          className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#07090D] p-0.5"
         >
           {TIMEFRAMES.map((tf) => {
             const active = tf === timeframe;
@@ -37,9 +38,9 @@ export default function HeaderBar({
                 key={tf}
                 type="button"
                 onClick={() => onTimeframeChange(tf)}
-                className={`shrink-0 rounded px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                className={`shrink-0 rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition-all ${
                   active
-                    ? "bg-[#1A212D] text-[#E7C374]"
+                    ? "bg-gradient-to-b from-[#232B3B] to-[#171D29] text-[#F5D08A] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                     : "text-[#8F9AA9] hover:text-[#E6EAF0]"
                 }`}
               >
@@ -49,28 +50,36 @@ export default function HeaderBar({
           })}
         </nav>
 
-        {/* Bid / Ask / Spread (Visible on large screens with zero crowding) */}
+        {/* Full Institutional Bid / Ask / Spread / 24h Range */}
         {quote && (
-          <div className="ml-3 hidden items-center gap-3 border-l border-[#1E242E] pl-3 font-mono text-[11px] tabular-nums xl:flex">
+          <div className="ml-3 hidden items-center gap-3.5 border-l border-white/[0.08] pl-3.5 font-mono text-[11px] tabular-nums xl:flex">
             <span className="text-[#64748B]">
-              Bid <span className="text-[#CBD5E1]">{quote.bid.toFixed(2)}</span>
+              Bid <span className="font-medium text-[#E2E8F0]">{quote.bid.toFixed(2)}</span>
             </span>
             <span className="text-[#64748B]">
-              Ask <span className="text-[#CBD5E1]">{quote.ask.toFixed(2)}</span>
+              Ask <span className="font-medium text-[#E2E8F0]">{quote.ask.toFixed(2)}</span>
             </span>
             <span className="text-[#64748B]">
               Spread{" "}
-              <span className="text-[#D4A853]">
-                ${quote.spreadUsd.toFixed(2)}
+              <span className="font-semibold text-[#E7C374]">
+                ${quote.spreadUsd.toFixed(2)} ({quote.spreadPips.toFixed(1)}p)
               </span>
             </span>
+            {quote.high24h > 0 && quote.low24h > 0 && (
+              <span className="hidden text-[#64748B] 2xl:inline">
+                24j{" "}
+                <span className="text-[#94A3B8]">
+                  {quote.low24h.toFixed(1)}–{quote.high24h.toFixed(1)}
+                </span>
+              </span>
+            )}
           </div>
         )}
       </div>
 
-      {/* Right: Overlays + Session + Performance Stats */}
+      {/* Right: Overlays + Session Badge (with ? tooltip) + Statistik */}
       <div className="flex shrink-0 items-center gap-2">
-        <div className="hidden items-center gap-0.5 rounded-md border border-[#1E242E] bg-[#090B0E] p-0.5 sm:flex">
+        <div className="hidden items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#07090D] p-0.5 sm:flex">
           {(
             [
               ["srZones", "S/R"],
@@ -85,9 +94,9 @@ export default function HeaderBar({
                 key={key}
                 type="button"
                 onClick={() => onToggleOverlay(key)}
-                className={`shrink-0 whitespace-nowrap rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${
                   on
-                    ? "bg-[#1A212D] text-[#E6EAF0]"
+                    ? "bg-[#1A2230] text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                     : "text-[#5C6777] hover:text-[#94A3B8]"
                 }`}
               >
@@ -99,15 +108,19 @@ export default function HeaderBar({
 
         {quote && (
           <div
-            title={quote.session.labelId}
-            className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 font-mono text-[11px] lg:flex ${
+            className={`hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] lg:flex ${
               quote.session.isKillzone
-                ? "border-[#D4A853]/35 bg-[#D4A853]/10 text-[#E7C374]"
-                : "border-[#1E242E] bg-[#090B0E] text-[#8F9AA9]"
+                ? "border-[#D4A853]/35 bg-[#D4A853]/10 text-[#F5D08A]"
+                : "border-white/[0.08] bg-[#07090D] text-[#94A3B8]"
             }`}
           >
             <Activity className="h-3 w-3" />
             <span>{quote.session.name}</span>
+            <InfoTooltip
+              term="Sesi Pasar Emas"
+              explanation="Menunjukkan jam ramai-sepinya pasar emas dunia (Asia, London, New York, Rollover). Ini hanya info kondisi pasar — tidak perlu diubah di MT5."
+              align="right"
+            />
           </div>
         )}
 
@@ -115,7 +128,7 @@ export default function HeaderBar({
           type="button"
           onClick={onOpenStats}
           data-testid="open-stats-btn"
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#242D3B] bg-[#141922] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] transition-colors hover:border-[#D4A853]/50 hover:text-[#F5D08A]"
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/[0.1] bg-gradient-to-b from-[#1A2130] to-[#121722] px-3 py-1.5 text-[11px] font-semibold text-[#E6EAF0] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-all hover:border-[#D4A853]/50 hover:text-[#F5D08A]"
         >
           <BarChart2 className="h-3.5 w-3.5 text-[#D4A853]" />
           <span>Statistik</span>
