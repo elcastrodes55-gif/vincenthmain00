@@ -432,7 +432,7 @@ export default function HistoryLearningView() {
         rightSlot={
           <Link
             href="/trade"
-            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-3.5 text-xs font-semibold text-[#080A0E] shadow-[0_4px_16px_rgba(212,168,83,0.25)] transition-all hover:brightness-110"
+            className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-b from-[#E5BA64] to-[#C89942] px-3.5 text-xs font-semibold text-[#080A0E] shadow-[0_4px_16px_rgba(212,168,83,0.25)] transition-all hover:brightness-110 sm:flex"
           >
             <span>Mulai Trading</span>
             <ArrowRight className="h-3.5 w-3.5" />

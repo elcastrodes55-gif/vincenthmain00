@@ -150,7 +150,7 @@ export default function GlobalShell() {
           className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-3 pt-[env(safe-area-inset-top)]"
         >
           <div
-            className={`pill-spring-in pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border bg-[#0E121B]/92 px-3.5 py-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl ${borderTone}`}
+            className={`pill-spring-in pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-2xl border bg-[#0E121B]/92 px-3.5 py-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl ${borderTone}`}
           >
             {/* Subtle glowing status dot */}
             <span className="relative flex h-2.5 w-2.5 shrink-0">
